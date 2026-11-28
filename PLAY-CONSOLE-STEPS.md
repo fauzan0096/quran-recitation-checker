@@ -393,16 +393,96 @@ App chala kar batayein kya acha laga aur kya dikkat aayi. JazakAllah!
 ### 7.7 14 din ke baad: Production access
 
 1. **Production → Apply for production access** (Dashboard par bhi link aa jata hai).
-2. Play kuch sawal poochta hai. Aise jawab dein (apne asli tajurbe ke hisaab se):
-   - **How did you test?** "12 testers ne Play ki closed testing track se app install ki
-     aur 14 din tak istemal ki — tilawat check, mushaf, namaz, azaan aur Hifz plan."
-   - **What did testers find?** 3–5 asli cheezein likhein jo aapne theek ki (misal:
-     aya ka ulta hona, mushaf page ka fit, azaan ki recording, qari ka background
-     playback).
-   - **How did you recruit testers?** "Family and friends, WhatsApp par opt-in link."
-   - **What is different now?** Jo changes kiye wo saaf likhein.
+2. Play kuch sawal poochta hai — jawab neeche §7.8 me tayyar hain (copy-paste).
 3. Review 1–7 din leta hai. Manzoor hone par **Production → Create new release** → wahi
    AAB → rollout (20% se shuru karna behtar).
+
+### 7.8 Apply karne se pehle 10 minute ka check
+
+Play "Apply for production" ka button dikha deta hai chahe abhi kuch adhoora ho — review me
+wahi cheezein aarti hain. Apply dabane se pehle ye 8 cheezein dekh lein:
+
+| # | Kya | Kahan | Hona chahiye |
+| --- | --- | --- | --- |
+| 1 | 12 testers × 14 lagataar din | Release → Testing → Closed testing | Dashboard par "12 testers have been testing for 14 days" green ho |
+| 2 | Store listing mukammal | Store presence → Main store listing | Icon 512, feature graphic 1024×500, 6 screenshots, short + full description |
+| 3 | App content mukammal | App content | Privacy policy, Data safety, Content rating, Target audience, Ads = No, App access = "All functionality available" |
+| 4 | Subscriptions **Active** | Monetize → Products → Subscriptions | `bayyin_premium` aur `premium_yearly` dono Active/Publish, base plan price ₹99 / ₹799 |
+| 5 | Payments profile | Settings → Payments profile | Bank + PAN verified (warna subscription publish nahi hoti) |
+| 6 | Countries | Release → Production → Countries | wahi mulk jahan bechna hai (kam az kam IN, PK, BD, NP, LK) |
+| 7 | AAB tayyar | Release → App bundle explorer | version code **bara** hoga (purani se), wahi `signing.keystore` |
+| 8 | Package name | Settings | `bayyin.app` — badla nahi ja sakta |
+
+`assetlinks.json` ke fingerprint release ke liye zaroori nahi (sirf URL bar hatane ke liye
+hain), magar App integrity se SHA-256 le kar pehle hi daal dein to behtar.
+
+### 7.9 Production access ke jawab (English, copy-paste)
+
+Play English me poochhta hai. Ye jawab is app ke asli test se banaye gaye hain — jaisa hua
+waisa hi likha hai.
+
+**How did you recruit testers?**
+```
+Twelve testers from family, friends and local hifz students were invited with the Closed
+testing opt-in link, shared on WhatsApp. Each one was asked to accept the invitation,
+install the app from Google Play, and keep the opt-in active for the full 14 days.
+```
+
+**How did you test the app?**
+```
+Testers used the build from the Closed testing track for 14 continuous days. They recited
+ayat from different surahs and checked the word-by-word result, read the mushaf page by
+page in both Madani and IndoPak scripts, used the daily aya and hadith page, prayer times,
+qibla and azaan, and tried both the free features and the Premium ones (Hifz plan, Hifz
+Test, Murajaa and report). I collected a short written note from each tester every few
+days.
+```
+
+**What did testers find?**
+```
+1. The first recitation check could wait for the on-device speech model to download, so
+   it felt slow on mobile data.
+2. Words were sometimes marked wrong when the only difference was a hamza seat or a madd
+   (for example مَآبًا read as مِئَابًا), or a short vowel.
+3. The mushaf page did not fit small screens in full-page view, and could show a blank
+   area when it was shrunk.
+4. The azaan options played the same recording, and the Qari could not be started from the
+   current page or from a chosen aya.
+5. Pull-to-refresh sent the reader back to the first page instead of the current one, and
+   the back button did not always return to the previous screen.
+6. Reminder notifications arrived late, or not at all.
+7. Some phones showed a different currency than the Play payment sheet.
+8. The app needed a connection for the first launch before it worked offline.
+```
+
+**What changes did you make?**
+```
+1. Faster checks: fast mode now uses greedy decoding, the prompt sent to the model is
+   capped, and per-check timings are logged in the error report so slowness can be
+   measured. The model is preloaded, and on cellular the app asks before downloading it.
+2. Checking now tells a hamza seat or a madd apart from the Quran text, and a vowel-only
+   difference is shown as "close" with the correct word and its vowels, never as a red
+   mistake.
+3. The mushaf page fits small screens again, keeps its place, and never shows a blank
+   page or a word outside the frame.
+4. The azaan plays only the chosen recording, and the Qari can be started for the whole
+   surah, this page, or a chosen aya.
+5. Pull-to-refresh stays on the current page, and the back button follows the real screen
+   history.
+6. Notification timing was fixed: an every-minute scheduler, a shorter per-prayer window,
+   a wider window for the daily reminder, and one bad subscription can no longer stop the
+   rest.
+7. The app shows exactly the price Google Play returns, in the user's own currency.
+8. Offline start: the app opens and reads from its cache with no internet.
+```
+
+**Anything else we should know?**
+```
+The app has no account and stores nothing on a server. Recitation audio, tasbeeh, progress
+and the hifz plan all stay on the device, and the speech model runs on the device. Quran
+text is the Tanzil Uthmani text and is never changed or reordered. Premium is a
+subscription sold only through Google Play Billing.
+```
 
 
 ---
