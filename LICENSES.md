@@ -133,12 +133,18 @@ uses the public endpoint for this optional script.
 
 ## Word timings — quran-align (CC BY 4.0)
 
-Word-by-word timestamps used by the "sirf yeh lafz sunen" button come from
+Word-by-word timestamps used by the mushaf's qari colouring come from
 **quran-align** by Collin Fair (<https://github.com/cpfair/quran-align>),
 licensed under Creative Commons Attribution 4.0 International
 (<https://creativecommons.org/licenses/by/4.0/>). The `qari-timings.json` file
 in this repo is extracted from their published archive (Alafasy set) and is
 used only to seek inside the EveryAyah recording of the same aya.
+
+## IndoPak Nastaleeq font — Tarteel AI (QUL)
+
+The IndoPak mushaf pages use the "Hanafi" Nastaleeq font served by the Quran
+Universal Library (<https://qul.tarteel.ai>), loaded from its CDN. Its licence
+is the one given on that resource page; the font is not bundled with the app.
 
 
 

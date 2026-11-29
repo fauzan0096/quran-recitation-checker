@@ -18,12 +18,18 @@ import {
   loadQuran,
   isLoaded,
   ayaCount,
+  getAyaText,
   getVerses,
   splitBasmala,
   INDOPAK_BASMALA,
 } from './quran.js';
 import { loadPages, juzAyahs, juzOfAya } from './quran-pages.js';
-import { MADANI_PAGE_TOTAL, madaniPageAyahs, madaniPageLines } from './madani-layout.js';
+import {
+  MADANI_PAGE_TOTAL,
+  madaniPageAyahs,
+  madaniPageLines,
+  madaniPageOf,
+} from './madani-layout.js';
 import { indopakPage, indopakPageLines, INDOPAK_PAGES } from './indopak.js';
 import { alignWords, WORD_STATUS } from './align.js';
 import { tajweedHints } from './tajweed.js';
@@ -66,7 +72,7 @@ import {
 import { mountCard as mountReminderCard, start as startDailyReminder, state as reminderState } from './reminder.js';
 import { enable as pushEnable, disable as pushDisable } from './push.js';
 import { record as recordAccuracy, stats as accuracyStats, reset as resetAccuracy, percent as accuracyPercent } from './accuracy.js';
-import { playWord } from './word-audio.js';
+import { playWord, segmentsFor } from './word-audio.js';
 import {
   list as adhanList,
   current as currentAdhan,
@@ -153,6 +159,10 @@ const state = {
   results: new Map(),
   pageAlignment: null,
   selectedKey: null,
+  mushafPanel: '', // '' | 'search' | 'qari' — the panel under the full-page mushaf
+  mpRange: 'surah', // the qari panel: page | surah | count
+  mpCount: 3, // "itni ayat", when mpRange is 'count'
+  playingKey: null, // the aya the qari is reciting right now
   theme: 'light',
   fontSize: 26,
   model: null,
@@ -903,14 +913,19 @@ function stopAyaAudio() {
   qariQueue = null;
   stopQari();
   stopMyAudio();
+  paintPlaying(0, 0);
   paintQariAll();
   closeQariMenu();
+  renderMushafBar();
 }
 
 /**
  * ▶ Qari: a queue of ayaat, one after another. The audio keeps going when the
  * app goes to the background (qari.js holds one media session), and the
  * lock-screen next/previous buttons walk the queue too.
+ *
+ * On the mushaf page the page turns by itself to follow the reciter, and the aya
+ * being recited is coloured (with Alafasy, word by word).
  */
 function startQueue(list) {
   if (!list.length) return;
@@ -921,34 +936,683 @@ function startQueue(list) {
   }
   if (!expanded.length) return;
 
-  qariQueue = { list: expanded, index: 0 };
+  const queue = { list: expanded, index: 0, times };
+  qariQueue = queue;
   paintQariAll();
+  renderMushafBar();
 
-  const next = () => {
-    if (!qariQueue) return;
-    if (qariQueue.index >= qariQueue.list.length) {
+  const next = async () => {
+    if (qariQueue !== queue) return;
+    if (queue.index >= queue.list.length) {
       stopAyaAudio();
       return;
     }
-    const [s, a] = qariQueue.list[qariQueue.index];
-    qariQueue.index += 1;
+    const [s, a] = queue.list[queue.index];
+    queue.index += 1;
+
+    // The reciter may already be on the next page: turn to it first, so the aya
+    // is on screen before the sound starts.
+    await ensurePageFor(s, a);
+    if (qariQueue !== queue) return;
+
+    paintPlaying(s, a);
     playQari(s, a, {
       onEnd: next,
       onError: next,
+      onTime: paintPlayingTime,
       onNext: () => {
-        if (!qariQueue) return;
-        qariQueue.index = Math.min(qariQueue.index + 1, qariQueue.list.length);
+        if (qariQueue !== queue) return;
+        queue.index = Math.min(queue.index + 1, queue.list.length);
         next();
       },
       onPrev: () => {
-        if (!qariQueue) return;
-        qariQueue.index = Math.max(0, qariQueue.index - times - 1);
+        if (qariQueue !== queue) return;
+        queue.index = Math.max(0, queue.index - queue.times - 1);
         next();
       },
     });
   };
 
   next();
+}
+
+// ------------------------------------------------- the page turns with the qari
+
+/** IndoPak page of an aya, once that page has been seen in this session. */
+const indopakPageOf = new Map();
+
+/**
+ * The mushaf page an aya is printed on. Madani is known offline from the bundled
+ * page map. IndoPak asks Quran.com once (its 610-page map differs from Madani's);
+ * offline, the Madani page is the nearest guess.
+ */
+async function pageForAya(surah, aya) {
+  if (state.mushaf !== 'indopak') return clamp(madaniPageOf(surah, aya), 1, MADANI_PAGE_TOTAL);
+  const key = keyOf(surah, aya);
+  if (indopakPageOf.has(key)) return indopakPageOf.get(key);
+  try {
+    const response = await fetch(
+      `https://api.quran.com/api/v4/verses/by_key/${surah}:${aya}?mushaf=6&fields=page_number`,
+      { cache: 'no-store' }
+    );
+    if (response.ok) {
+      const data = await response.json();
+      const page = Number(data.verse && data.verse.page_number);
+      if (page >= 1 && page <= INDOPAK_PAGES) {
+        indopakPageOf.set(key, page);
+        return page;
+      }
+    }
+  } catch (error) {
+    /* offline: fall through to the nearest guess */
+  }
+  return clamp(madaniPageOf(surah, aya), 1, INDOPAK_PAGES);
+}
+
+/** Turn to one page and wait until it is drawn. */
+async function goPageTo(page) {
+  const next = clamp(page, 1, pageMax());
+  if (next === state.page) return;
+  state.turn = next > state.page ? 'fwd' : 'back';
+  state.page = next;
+  els.pageNumber.value = String(next);
+  await showList();
+}
+
+/**
+ * Turn to the page that holds this aya, so the reciter is always on screen.
+ * The IndoPak mus'haf has six pages more than the Madani one, so its page
+ * number can be a page out: either side is tried once before giving up.
+ */
+async function ensurePageFor(surah, aya) {
+  if (state.mode !== 'page' || !isLoaded()) return;
+  const here = state.verses.some((verse) => verse.surah === surah && verse.aya === aya);
+  if (here) return;
+  await goPageTo(await pageForAya(surah, aya));
+}
+
+// ------------------------------------------------------- the aya being recited
+let wordSegments = null;
+let wordSpans = [];
+
+/** The word spans of the aya on screen, with their index in the aya. */
+function collectWordSpans() {
+  wordSpans = [];
+  if (!state.playingKey) return;
+  const scope = mushafScope();
+  if (!scope) return;
+  const segs = scope.querySelectorAll(`.aya-seg[data-key="${state.playingKey}"] .mw`);
+  for (const span of segs) {
+    const index = Number(span.dataset.w);
+    if (Number.isFinite(index) && index >= 0) wordSpans.push([index, span]);
+  }
+}
+
+/** Colour one aya, and (with the Alafasy recording) follow its words. */
+function paintPlaying(surah, aya) {
+  const key = surah && aya ? keyOf(surah, aya) : '';
+  const changed = key !== state.playingKey;
+  state.playingKey = key;
+
+  const scope = mushafScope();
+  if (scope) {
+    scope.querySelectorAll('.aya-seg.is-playing').forEach((seg) => seg.classList.remove('is-playing'));
+    scope.querySelectorAll('.mw.is-now').forEach((word) => word.classList.remove('is-now'));
+    if (key) {
+      const segs = scope.querySelectorAll(`.aya-seg[data-key="${key}"]`);
+      segs.forEach((seg) => seg.classList.add('is-playing'));
+      // A page taller than the screen follows the reciter instead of hiding it.
+      const text = scope.querySelector('.page-text');
+      if (segs.length && text && text.scrollHeight > text.clientHeight + 2) {
+        const box = text.getBoundingClientRect();
+        const rect = segs[0].getBoundingClientRect();
+        if (rect.top < box.top + 8 || rect.bottom > box.bottom - 8) {
+          text.scrollTop += rect.top - box.top - 16;
+        }
+      }
+    }
+  }
+
+  if (!key) {
+    wordSegments = null;
+    wordSpans = [];
+    return;
+  }
+  if (!changed && wordSegments) {
+    collectWordSpans();
+    return;
+  }
+
+  wordSegments = null;
+  wordSpans = [];
+  // Word timings exist for the Alafasy recording only (quran-align, CC BY 4.0).
+  // Any other reciter is highlighted aya by aya, which is the honest limit.
+  if (currentQari() !== 'alafasy') return;
+  const [s, a] = key.split(':').map(Number);
+  segmentsFor(s, a)
+    .then((segments) => {
+      if (state.playingKey !== key || !segments) return;
+      wordSegments = segments;
+      collectWordSpans();
+    })
+    .catch(() => {});
+}
+
+/** Called a few times a second by qari.js while the aya plays. */
+function paintPlayingTime(ms) {
+  if (!wordSegments || !state.playingKey) return;
+  // A page redrawn while the aya plays leaves the old word nodes behind.
+  if (!wordSpans.length || !wordSpans[0][1].isConnected) collectWordSpans();
+  if (!wordSpans.length) return;
+  let range = null;
+  for (const segment of wordSegments) {
+    if (segment[2] <= ms && ms <= segment[3]) {
+      range = segment;
+      break;
+    }
+  }
+  if (!range) return;
+  for (const [index, span] of wordSpans) {
+    const on = index >= range[0] && index < range[1];
+    if (on !== span.classList.contains('is-now')) span.classList.toggle('is-now', on);
+  }
+}
+
+// ------------------------------------------------------ the page's bottom bar
+
+/** The aya the qari starts from: the one tapped, else the page's first aya. */
+function mushafStartAya() {
+  const key = state.selectedKey;
+  if (key) {
+    const [surah, aya] = String(key).split(':').map(Number);
+    if (surah && aya) return { surah, aya };
+  }
+  const first = state.verses[0];
+  return first ? { surah: first.surah, aya: first.aya } : null;
+}
+
+/** How much the qari reads: this safha, this surah, or a given number of ayaat. */
+function mushafQueue() {
+  const start = mushafStartAya();
+  if (!start) return [];
+  const total = Math.max(start.aya, ayaCount(start.surah));
+
+  if (state.mpRange === 'surah' || state.mpRange === 'count') {
+    const last =
+      state.mpRange === 'count'
+        ? Math.min(total, start.aya + clamp(state.mpCount, 1, 300) - 1)
+        : total;
+    const list = [];
+    for (let aya = start.aya; aya <= last; aya += 1) list.push([start.surah, aya]);
+    return list;
+  }
+
+  const list = [];
+  let started = false;
+  for (const verse of state.verses) {
+    if (!started) {
+      if (verse.surah !== start.surah || verse.aya !== start.aya) continue;
+      started = true;
+    }
+    list.push([verse.surah, verse.aya]);
+  }
+  return list;
+}
+
+/** Search the loaded Quran for a word (normalised), a few hits only. */
+function findAyaat(query, limit = 8) {
+  const needle = normalizeArabic(String(query || '')).trim();
+  if (needle.length < 2) return [];
+  const hits = [];
+  for (let surah = 1; surah <= 114 && hits.length < limit; surah += 1) {
+    const total = ayaCount(surah);
+    for (let aya = 1; aya <= total; aya += 1) {
+      const text = getAyaText(surah, aya);
+      if (!text) continue;
+      if (normalizeArabic(text).includes(needle)) {
+        hits.push({ surah, aya, text });
+        if (hits.length >= limit) break;
+      }
+    }
+  }
+  return hits;
+}
+
+/** The bar itself: talash, qari, and the safha number. */
+function mushafBar(page) {
+  const bar = document.createElement('div');
+  bar.className = 'mpage-bar';
+
+  const button = (id, label) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'mpage-btn';
+    item.dataset.panel = id;
+    item.textContent = label;
+    item.addEventListener('click', () => toggleMushafPanel(page, id));
+    bar.appendChild(item);
+    return item;
+  };
+
+  button('search', `🔍 ${t('mpage.search')}`);
+  button('qari', `🎙 ${t('mpage.qari')}`);
+
+  const pageBtn = document.createElement('button');
+  pageBtn.type = 'button';
+  pageBtn.className = 'mpage-btn mpage-num';
+  pageBtn.textContent = `${toArabicDigits(state.page)} / ${toArabicDigits(pageMax())}`;
+  pageBtn.title = t('page.label');
+  pageBtn.addEventListener('click', () => toggleMushafPanel(page, 'search'));
+  bar.appendChild(pageBtn);
+
+  // The floating ☰ / ✕ button of the page already closes and opens the full page.
+  paintMushafBar(bar);
+  return bar;
+}
+
+function paintMushafBar(bar) {
+  if (!bar) return;
+  const search = bar.querySelector('[data-panel="search"]');
+  const qari = bar.querySelector('[data-panel="qari"]');
+  if (search) search.classList.toggle('is-on', state.mushafPanel === 'search');
+  if (qari) qari.classList.toggle('is-on', Boolean(qariQueue) || state.mushafPanel === 'qari');
+}
+
+function toggleMushafPanel(page, id) {
+  state.mushafPanel = state.mushafPanel === id ? '' : id;
+  renderMushafBar(page);
+}
+
+/** The mushaf page on screen, or null when the mushaf tab is not showing. */
+function mushafScope() {
+  return els.ayaList ? els.ayaList.querySelector('.mushaf-page') : null;
+}
+
+/** Redraw the bar and its panel inside the page (safe before one exists). */
+function renderMushafBar(page) {
+  const target = page && page.isConnected ? page : mushafScope();
+  if (!target) return;
+
+  const oldBar = target.querySelector('.mpage-bar');
+  const nextBar = mushafBar(target);
+  if (oldBar) oldBar.replaceWith(nextBar);
+  else target.appendChild(nextBar);
+
+  const oldPanel = target.querySelector('.mpage-panel');
+  if (!state.mushafPanel) {
+    if (oldPanel) oldPanel.remove();
+    return;
+  }
+  if (oldPanel && oldPanel.dataset.panel === state.mushafPanel) {
+    paintMushafPanel(oldPanel);
+    return;
+  }
+  if (oldPanel) oldPanel.remove();
+  target.insertBefore(mushafPanelEl(target, state.mushafPanel), nextBar);
+}
+
+/** The panel that opens above the bar: search or qari. */
+function mushafPanelEl(page, id) {
+  const panel = document.createElement('div');
+  panel.className = 'mpage-panel';
+  panel.dataset.panel = id;
+
+  const head = document.createElement('div');
+  head.className = 'mpage-head';
+  const title = document.createElement('strong');
+  title.textContent = id === 'qari' ? t('mpage.qari') : t('mpage.search');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'mpage-x';
+  close.textContent = '✕';
+  close.setAttribute('aria-label', t('mpage.close'));
+  close.addEventListener('click', () => {
+    state.mushafPanel = '';
+    renderMushafBar(page);
+  });
+  head.append(title, close);
+  panel.appendChild(head);
+  panel.appendChild(id === 'qari' ? qariPanelBody(page) : searchPanelBody(page));
+  paintMushafPanel(panel);
+  return panel;
+}
+
+/** Surah : aya, safha, juz and a word — the four ways into the Quran. */
+function searchPanelBody(page) {
+  const body = document.createElement('div');
+  body.className = 'mpage-body';
+
+  const openAt = async (surah, aya) => {
+    const s = clamp(surah, 1, 114);
+    const a = clamp(aya, 1, Math.max(1, ayaCount(s)));
+    if (!s || !a) return;
+    const target = await pageForAya(s, a);
+    state.mushafPanel = '';
+    if (target === state.page) {
+      state.selectedKey = keyOf(s, a);
+      renderList();
+      return;
+    }
+    await goPageTo(target);
+  };
+
+  // ---- surah + aya
+  const rowAya = document.createElement('div');
+  rowAya.className = 'mpage-row';
+
+  const surahSelect = document.createElement('select');
+  surahSelect.className = 'mpage-in';
+  surahSelect.setAttribute('aria-label', t('mpage.surah'));
+  for (const surah of SURAHS) {
+    const option = document.createElement('option');
+    option.value = String(surah.n);
+    option.textContent = `${surah.n}. ${surah.latin}`;
+    surahSelect.appendChild(option);
+  }
+
+  const ayaInput = document.createElement('input');
+  ayaInput.type = 'number';
+  ayaInput.min = '1';
+  ayaInput.max = '286';
+  ayaInput.inputMode = 'numeric';
+  ayaInput.className = 'mpage-in mpage-aya';
+  ayaInput.setAttribute('aria-label', t('mpage.aya'));
+
+  const start = mushafStartAya();
+  surahSelect.value = String(start ? start.surah : state.surah);
+  ayaInput.value = String(start ? start.aya : 1);
+  surahSelect.addEventListener('change', () => {
+    const total = Math.max(1, ayaCount(Number(surahSelect.value)));
+    ayaInput.max = String(total);
+    if (Number(ayaInput.value) > total) ayaInput.value = String(total);
+  });
+
+  const openAya = document.createElement('button');
+  openAya.type = 'button';
+  openAya.className = 'mpage-go';
+  openAya.textContent = t('mpage.open');
+  openAya.addEventListener('click', () => {
+    openAt(Number(surahSelect.value), Number(ayaInput.value) || 1);
+  });
+  rowAya.append(surahSelect, ayaInput, openAya);
+
+  // ---- safha + juz
+  const rowPage = document.createElement('div');
+  rowPage.className = 'mpage-row';
+
+  const pageInput = document.createElement('input');
+  pageInput.type = 'number';
+  pageInput.min = '1';
+  pageInput.max = String(pageMax());
+  pageInput.inputMode = 'numeric';
+  pageInput.className = 'mpage-in mpage-num';
+  pageInput.value = String(state.page);
+  pageInput.setAttribute('aria-label', t('mpage.page'));
+
+  const openPage = document.createElement('button');
+  openPage.type = 'button';
+  openPage.className = 'mpage-go';
+  openPage.textContent = t('mpage.page');
+  openPage.addEventListener('click', async () => {
+    state.mushafPanel = '';
+    await goPageTo(Number(pageInput.value) || 1);
+    if (!state.mushafPanel) renderMushafBar();
+  });
+
+  const juzInput = document.createElement('input');
+  juzInput.type = 'number';
+  juzInput.min = '1';
+  juzInput.max = '30';
+  juzInput.inputMode = 'numeric';
+  juzInput.className = 'mpage-in mpage-num';
+  juzInput.value = String(juzOfAya(start ? start.surah : 1, start ? start.aya : 1) || 1);
+  juzInput.setAttribute('aria-label', t('mpage.juz'));
+
+  const openJuz = document.createElement('button');
+  openJuz.type = 'button';
+  openJuz.className = 'mpage-go';
+  openJuz.textContent = t('mpage.juz');
+  openJuz.addEventListener('click', () => {
+    const first = juzAyahs(clamp(juzInput.value, 1, 30))[0];
+    if (first) openAt(first.surah, first.aya);
+  });
+  rowPage.append(pageInput, openPage, juzInput, openJuz);
+
+  // ---- Madani / IndoPak
+  const rowMushaf = document.createElement('div');
+  rowMushaf.className = 'mpage-row';
+  for (const [id, label] of [
+    ['madani', 'Madani'],
+    ['indopak', 'IndoPak'],
+  ]) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'mpage-chip';
+    chip.dataset.mushaf = id;
+    chip.textContent = label;
+    chip.classList.toggle('is-on', state.mushaf === id);
+    chip.addEventListener('click', async () => {
+      if (state.mushaf === id) return;
+      state.mushaf = id;
+      if (els.mushafSelect) els.mushafSelect.value = id;
+      state.page = clamp(state.page, 1, pageMax());
+      updatePageTotal();
+      await showList();
+    });
+    rowMushaf.appendChild(chip);
+  }
+
+  // ---- word search
+  const rowWord = document.createElement('div');
+  rowWord.className = 'mpage-row';
+  const wordInput = document.createElement('input');
+  wordInput.type = 'search';
+  wordInput.className = 'mpage-in mpage-word';
+  wordInput.placeholder = t('mpage.word');
+  wordInput.setAttribute('aria-label', t('mpage.word'));
+  const find = document.createElement('button');
+  find.type = 'button';
+  find.className = 'mpage-go';
+  find.textContent = t('mpage.wordFind');
+  const hits = document.createElement('div');
+  hits.className = 'mpage-hits';
+
+  const search = () => {
+    hits.textContent = '';
+    const list = findAyaat(wordInput.value);
+    if (!list.length) {
+      hits.textContent = t('mpage.wordNone');
+      return;
+    }
+    for (const hit of list) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'mpage-hit';
+      const ref = document.createElement('span');
+      ref.className = 'mpage-hit-ref';
+      ref.textContent = `${hit.surah}:${hit.aya}`;
+      const text = document.createElement('span');
+      text.className = 'mpage-hit-text';
+      text.lang = 'ar';
+      text.dir = 'rtl';
+      text.textContent = hit.text;
+      row.append(ref, text);
+      row.addEventListener('click', () => openAt(hit.surah, hit.aya));
+      hits.appendChild(row);
+    }
+  };
+  find.addEventListener('click', search);
+  wordInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    search();
+  });
+  rowWord.append(wordInput, find);
+
+  body.append(rowAya, rowPage, rowMushaf, rowWord, hits);
+  return body;
+}
+
+/** Shuru se kitna, kitni dafa, kis qari se — all from the same panel. */
+function qariPanelBody(page) {
+  const body = document.createElement('div');
+  body.className = 'mpage-body';
+
+  const startRow = document.createElement('div');
+  startRow.className = 'mpage-row';
+  const startLabel = document.createElement('span');
+  startLabel.className = 'mpage-start-label';
+  startLabel.dataset.live = 'start';
+  startRow.appendChild(startLabel);
+
+  // how much to read
+  const rangeRow = document.createElement('div');
+  rangeRow.className = 'mpage-row';
+  const rangeLabel = document.createElement('span');
+  rangeLabel.className = 'mpage-lbl';
+  rangeLabel.textContent = t('mpage.howMuch');
+  rangeRow.appendChild(rangeLabel);
+  for (const [id, label] of [
+    ['page', t('mpage.thisPage')],
+    ['surah', t('mpage.thisSurah')],
+    ['count', t('mpage.count')],
+  ]) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'mpage-chip';
+    chip.dataset.range = id;
+    chip.textContent = label;
+    chip.addEventListener('click', () => {
+      state.mpRange = id;
+      renderMushafBar(page);
+    });
+    rangeRow.appendChild(chip);
+  }
+
+  const countInput = document.createElement('input');
+  countInput.type = 'number';
+  countInput.min = '1';
+  countInput.max = '300';
+  countInput.inputMode = 'numeric';
+  countInput.className = 'mpage-in mpage-num';
+  countInput.value = String(state.mpCount);
+  countInput.setAttribute('aria-label', t('mpage.count'));
+  countInput.addEventListener('change', () => {
+    state.mpCount = clamp(countInput.value, 1, 300);
+    state.mpRange = 'count';
+    const panel = countInput.closest('.mpage-panel');
+    if (panel) {
+      for (const chip of panel.querySelectorAll('[data-range]')) {
+        chip.classList.toggle('is-on', chip.dataset.range === 'count');
+      }
+    }
+    paintMushafPanel(panel);
+    paintMushafBar(els.ayaList.querySelector('.mpage-bar'));
+  });
+  rangeRow.appendChild(countInput);
+
+  // how many times each aya
+  const repeatRow = document.createElement('div');
+  repeatRow.className = 'mpage-row';
+  const repeatLabel = document.createElement('span');
+  repeatLabel.className = 'mpage-lbl';
+  repeatLabel.textContent = t('mpage.repeat');
+  repeatRow.appendChild(repeatLabel);
+  for (const n of [1, 2, 3, 5]) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'mpage-chip';
+    chip.dataset.repeat = String(n);
+    chip.textContent = `${n}×`;
+    chip.classList.toggle('is-on', repeatCount() === n);
+    chip.addEventListener('click', () => {
+      setRepeatCount(n);
+      if (els.qariRepeat) els.qariRepeat.value = String(n);
+      const panel = chip.closest('.mpage-panel');
+      if (panel) {
+        for (const other of panel.querySelectorAll('[data-repeat]')) {
+          other.classList.toggle('is-on', other === chip);
+        }
+      }
+    });
+    repeatRow.appendChild(chip);
+  }
+
+  // which reciter
+  const qariRow = document.createElement('div');
+  qariRow.className = 'mpage-row';
+  const qariLabel = document.createElement('span');
+  qariLabel.className = 'mpage-lbl';
+  qariLabel.textContent = t('mpage.reciter');
+  const qariSelect = document.createElement('select');
+  qariSelect.className = 'mpage-in';
+  qariSelect.dataset.live = 'qari';
+  qariSelect.setAttribute('aria-label', t('mpage.reciter'));
+  for (const item of reciters()) {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = item.name;
+    qariSelect.appendChild(option);
+  }
+  qariSelect.value = currentQari();
+  qariSelect.addEventListener('change', () => {
+    setReciter(qariSelect.value);
+    if (els.qariSelect) els.qariSelect.value = qariSelect.value;
+    // A reciter change takes effect from the next aya.
+    if (state.playingKey) paintPlaying(0, 0);
+  });
+  qariRow.append(qariLabel, qariSelect);
+
+  // play / stop
+  const playRow = document.createElement('div');
+  playRow.className = 'mpage-row mpage-play';
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'btn primary mpage-play-btn';
+  play.dataset.live = 'play';
+  play.addEventListener('click', () => {
+    if (qariQueue) {
+      stopAyaAudio();
+      return;
+    }
+    const list = mushafQueue();
+    if (!list.length) {
+      toast(t('mpage.noQari'));
+      return;
+    }
+    startQueue(list);
+  });
+  playRow.appendChild(play);
+
+  body.append(startRow, rangeRow, repeatRow, qariRow, playRow);
+  return body;
+}
+
+/** Keep the panel's live bits in step with the app's state. */
+function paintMushafPanel(panel) {
+  if (!panel) return;
+  const start = mushafStartAya();
+  const label = panel.querySelector('[data-live="start"]');
+  if (label) {
+    label.textContent = start
+      ? `${t('mpage.start')}: ${start.surah}:${start.aya} · ${
+          state.selectedKey ? t('mpage.startSelected') : t('mpage.startPage')
+        }`
+      : t('mpage.noQari');
+  }
+  for (const chip of panel.querySelectorAll('[data-range]')) {
+    chip.classList.toggle('is-on', chip.dataset.range === state.mpRange);
+  }
+  for (const chip of panel.querySelectorAll('[data-repeat]')) {
+    chip.classList.toggle('is-on', Number(chip.dataset.repeat) === repeatCount());
+  }
+  for (const chip of panel.querySelectorAll('[data-mushaf]')) {
+    chip.classList.toggle('is-on', chip.dataset.mushaf === state.mushaf);
+  }
+  const qariSelect = panel.querySelector('[data-live="qari"]');
+  if (qariSelect) qariSelect.value = currentQari();
+  const play = panel.querySelector('[data-live="play"]');
+  if (play) play.textContent = qariQueue ? t('mpage.stop') : t('mpage.play');
 }
 
 /** The whole surah, from the aya on screen to its end. */
@@ -1155,6 +1819,8 @@ function applyMode() {
 
   const immersive = isPage && currentView === 'reader' && state.mushafFull !== false;
   document.body.classList.toggle('is-mushaf-full', immersive);
+  // The page's own bar and panel belong to the mushaf tab only.
+  if (!isPage) state.mushafPanel = '';
 }
 
 function updatePageTotal() {
@@ -1182,6 +1848,9 @@ async function showList() {
         const list = await indopakPage(state.page);
         state.indopakLens = await indopakPageLines(state.page);
         state.verses = list.map((entry) => verseFromText(entry.surah, entry.aya, entry.text));
+        // Remember which page each aya came from: the qari can then turn the
+        // page straight to it instead of guessing.
+        state.verses.forEach((verse) => indopakPageOf.set(keyOf(verse.surah, verse.aya), state.page));
         setGlobalStatus('');
         els.listTitle.textContent = t('list.pageIndopak', {
           page: state.page,
@@ -1577,6 +2246,12 @@ function renderMushafPage() {
 
   page.appendChild(actions);
 
+  // The bar along the bottom of the full-screen page: talash (surah / safha /
+  // juz / lafz) and every qari option. It floats over the page, so opening it
+  // never makes the safha smaller.
+  page.appendChild(mushafBar(page));
+  if (state.mushafPanel) page.appendChild(mushafPanelEl(page, state.mushafPanel));
+
   // One small floating button: ☰ brings the app's bars back, ✕ returns to the
   // full page. Tapping the text itself only selects an aya.
   const toggle = document.createElement('button');
@@ -1590,6 +2265,12 @@ function renderMushafPage() {
   if (state.turn) page.classList.add(state.turn === 'fwd' ? 'turn-fwd' : 'turn-back');
   state.turn = '';
   els.ayaList.appendChild(page);
+  // A page turn while the qari is reciting keeps the colour on the right aya.
+  if (state.playingKey) {
+    for (const seg of page.querySelectorAll('.aya-seg')) {
+      if (seg.dataset.key === state.playingKey) seg.classList.add('is-playing');
+    }
+  }
   fitMushafPage(page);
   attachPageSwipe(page);
   if (window.ResizeObserver) {
@@ -1624,7 +2305,12 @@ function mushafTopStrip() {
   const right = document.createElement('span');
   right.className = 'mpage-juz';
   right.lang = 'ar';
-  right.textContent = juz ? `الجزء ${toArabicDigits(juz)}` : '';
+  // IndoPak pages head the same corner with "پارہ", the Madani ones with "الجزء".
+  right.textContent = juz
+    ? state.mushaf === 'indopak'
+      ? `پارہ ${toArabicDigits(juz)}`
+      : `الجزء ${toArabicDigits(juz)}`
+    : '';
   const mid = document.createElement('span');
   mid.className = 'mpage-no';
   mid.textContent = toArabicDigits(state.page);
@@ -1639,9 +2325,14 @@ function mushafTopStrip() {
 }
 
 /**
- * Fill `text` with the printed lines of the current Madani page. Returns false
- * (and leaves `text` for the flowing fallback) when the line data does not add
- * up to the words on the page, so a page is never shown with a word missing.
+ * Fill `text` with the printed lines of the current page. Returns false (and
+ * leaves `text` for the flowing fallback) when the line data does not add up to
+ * the words on the page, so a page is never shown with a word missing.
+ *
+ * Two things the printed page needs: a surah that begins in the middle of a line
+ * splits that line in two (its banner can never sit under the previous surah's
+ * words), and the IndoPak pages carry the basmala as words of their own, so those
+ * are counted into the flow instead of being drawn as a separate line.
  */
 function renderMadaniLines(text, page, lens) {
   const flat = [];
@@ -1649,42 +2340,47 @@ function renderMadaniLines(text, page, lens) {
     const key = keyOf(verse.surah, verse.aya);
     const alignment = state.results.get(key);
     verse.words.forEach((word, i) => {
-      flat.push({ verse, key, i, word, alignment, lastWord: i === verse.words.length - 1 });
+      flat.push({
+        verse,
+        key,
+        i,
+        word,
+        alignment,
+        lastWord: i === verse.words.length - 1,
+        first: i === 0,
+      });
     });
   }
   const total = lens.reduce((a, b) => a + b, 0);
   if (!lens.length || total !== flat.length) return false;
 
   text.classList.add('is-lines');
-  let at = 0;
-  for (const len of lens) {
-    const slice = flat.slice(at, at + len);
-    at += len;
-    const head = slice[0];
 
-    if (head.i === 0 && head.verse.aya === 1) {
-      const banner = document.createElement('div');
-      banner.className = 'msurah';
-      const inner = document.createElement('div');
-      inner.className = 'msurah-in';
-      inner.lang = 'ar';
-      const info = SURAHS[head.verse.surah - 1];
-      inner.textContent = `سورة ${info ? info.arabic : ''}`;
-      banner.appendChild(inner);
-      text.appendChild(banner);
-      if (head.verse.surah !== 1 && head.verse.surah !== 9) {
-        const row = document.createElement('div');
-        row.className = 'mbasmala';
-        const inn = document.createElement('div');
-        inn.className = 'mbasmala-in';
-        inn.lang = 'ar';
-        inn.dir = 'rtl';
-        inn.textContent = head.verse.basmala || BASMALA_FALLBACK;
-        row.appendChild(inn);
-        text.appendChild(row);
-      }
-    }
+  const surahBanner = (verse) => {
+    const banner = document.createElement('div');
+    banner.className = 'msurah';
+    const inner = document.createElement('div');
+    inner.className = 'msurah-in';
+    inner.lang = 'ar';
+    const info = SURAHS[verse.surah - 1];
+    inner.textContent = `سورة ${info ? info.arabic : ''}`;
+    banner.appendChild(inner);
+    text.appendChild(banner);
+  };
 
+  const basmalaRow = (verse) => {
+    const row = document.createElement('div');
+    row.className = 'mbasmala';
+    const inner = document.createElement('div');
+    inner.className = 'mbasmala-in';
+    inner.lang = 'ar';
+    inner.dir = 'rtl';
+    inner.textContent = verse.basmala || BASMALA_FALLBACK;
+    row.appendChild(inner);
+    text.appendChild(row);
+  };
+
+  const emitRow = (entries) => {
     const row = document.createElement('div');
     row.className = 'mline';
     const inner = document.createElement('div');
@@ -1693,7 +2389,7 @@ function renderMadaniLines(text, page, lens) {
     inner.dir = 'rtl';
 
     let seg = null;
-    slice.forEach((entry, n) => {
+    entries.forEach((entry, n) => {
       if (!seg || seg.dataset.key !== entry.key) {
         if (seg) inner.appendChild(document.createTextNode(' '));
         seg = document.createElement('span');
@@ -1708,15 +2404,20 @@ function renderMadaniLines(text, page, lens) {
       }
 
       const result = entry.alignment ? entry.alignment.results[entry.i] : null;
+      // Every word is its own span so the qari's word can be coloured without
+      // touching a single letter of the text.
+      const span = document.createElement('span');
+      span.className = 'mw';
+      // Word timings count the Tanzil words, basmala included, so only the Madani
+      // text (which is Tanzil's) gets word colouring; IndoPak words are not aligned.
+      const timed = state.mushaf === 'madani';
+      span.dataset.w = String(timed ? entry.i + (entry.verse.hasBasmala ? entry.verse.prefixWords.length : 0) : -1);
       if (result && result.status !== WORD_STATUS.CORRECT) {
-        const span = document.createElement('span');
-        span.className = `w is-${result.status}`;
-        span.textContent = entry.word;
+        span.classList.add('w', `is-${result.status}`);
         span.title = noteFor(result);
-        seg.appendChild(span);
-      } else {
-        seg.appendChild(document.createTextNode(entry.word));
       }
+      span.textContent = entry.word;
+      seg.appendChild(span);
 
       if (entry.lastWord) {
         const marker = document.createElement('span');
@@ -1726,7 +2427,7 @@ function renderMadaniLines(text, page, lens) {
         seg.appendChild(document.createTextNode(' '));
         seg.appendChild(marker);
         // The last line of a surah is not stretched, as in the printed mus'haf.
-        if (n === slice.length - 1 && entry.verse.aya === Math.max(1, ayaCount(entry.verse.surah))) {
+        if (n === entries.length - 1 && entry.verse.aya === Math.max(1, ayaCount(entry.verse.surah))) {
           inner.classList.add('is-end');
         }
       }
@@ -1734,9 +2435,32 @@ function renderMadaniLines(text, page, lens) {
 
     row.appendChild(inner);
     text.appendChild(row);
+  };
+
+  let at = 0;
+  for (const len of lens) {
+    const slice = flat.slice(at, at + len);
+    at += len;
+
+    // A surah that begins inside this printed line: the words before it stay on
+    // this line, then its banner (and basmala) comes, then the rest.
+    let buffer = [];
+    for (const entry of slice) {
+      if (entry.first && entry.verse.aya === 1) {
+        if (buffer.length) {
+          emitRow(buffer);
+          buffer = [];
+        }
+        surahBanner(entry.verse);
+        if (entry.verse.surah !== 1 && entry.verse.surah !== 9) basmalaRow(entry.verse);
+      }
+      buffer.push(entry);
+    }
+    if (buffer.length) emitRow(buffer);
   }
   return true;
 }
+
 
 /** The floating button shows what it will do on the next tap. */
 function paintMushafToggle(button) {

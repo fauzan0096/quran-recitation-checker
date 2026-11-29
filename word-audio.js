@@ -52,6 +52,16 @@ export async function hasWordTimings(surah, aya) {
   return Boolean(map && map.has(`${surah}:${aya}`));
 }
 
+/**
+ * The word segments of one aya, as [firstWord, afterLastWord, startMs, endMs],
+ * or null when this aya has no timing. The mushaf uses them to colour the word
+ * the qari is on.
+ */
+export async function segmentsFor(surah, aya) {
+  const map = await load();
+  return (map && map.get(`${surah}:${aya}`)) || null;
+}
+
 let audio = null;
 
 export function stopWord() {

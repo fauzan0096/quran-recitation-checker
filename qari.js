@@ -74,20 +74,21 @@ export function reciters() {
 
 const pad = (n) => String(n).padStart(3, '0');
 
-/** How many times a single aya is played in a row (1, 2 or 3). */
+/** How many times a single aya is played in a row (1, 2, 3 or 5). */
 const REPEAT_KEY = 'tc.qariRepeat';
+const REPEATS = [1, 2, 3, 5];
 
 export function repeatCount() {
   try {
     const n = Number(localStorage.getItem(REPEAT_KEY));
-    return n === 2 || n === 3 ? n : 1;
+    return REPEATS.includes(n) ? n : 1;
   } catch (error) {
     return 1;
   }
 }
 
 export function setRepeatCount(n) {
-  const value = n === 2 || n === 3 ? n : 1;
+  const value = REPEATS.includes(Number(n)) ? Number(n) : 1;
   try {
     localStorage.setItem(REPEAT_KEY, String(value));
   } catch (error) {
@@ -130,7 +131,7 @@ export function urlFor(surah, aya) {
 let element = null;
 let playing = null; // { surah, aya }
 let paused = false;
-let hooks = { onEnd: null, onError: null, onNext: null, onPrev: null };
+let hooks = { onEnd: null, onError: null, onNext: null, onPrev: null, onTime: null };
 
 function audio() {
   if (element) return element;
@@ -228,6 +229,7 @@ export function stop() {
     try {
       el.onended = null;
       el.onerror = null;
+      el.ontimeupdate = null;
       el.pause();
       el.removeAttribute('src');
       el.load();
@@ -237,7 +239,7 @@ export function stop() {
   }
   playing = null;
   paused = false;
-  hooks = { onEnd: null, onError: null, onNext: null, onPrev: null };
+  hooks = { onEnd: null, onError: null, onNext: null, onPrev: null, onTime: null };
   paintSession(0, 0, 'none');
 }
 
@@ -277,9 +279,11 @@ export function play(surah, aya, options = {}) {
 
   const onEnd = typeof options.onEnd === 'function' ? options.onEnd : () => {};
   const onError = typeof options.onError === 'function' ? options.onError : () => {};
+  const onTime = typeof options.onTime === 'function' ? options.onTime : null;
   hooks = {
     onEnd,
     onError,
+    onTime,
     onNext: typeof options.onNext === 'function' ? options.onNext : null,
     onPrev: typeof options.onPrev === 'function' ? options.onPrev : null,
   };
@@ -315,6 +319,12 @@ export function play(surah, aya, options = {}) {
     el.onended = () => {
       if (playing && playing.surah === surah && playing.aya === aya) playing = null;
       onEnd();
+    };
+    // The mushaf colours the word being recited from this position.
+    el.ontimeupdate = () => {
+      if (!hooks.onTime) return;
+      if (!playing || playing.surah !== surah || playing.aya !== aya) return;
+      hooks.onTime(el.currentTime * 1000, Number.isFinite(el.duration) ? el.duration * 1000 : 0);
     };
 
     try {
