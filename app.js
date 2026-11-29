@@ -4221,16 +4221,18 @@ function giftInfo(gift) {
   const box = document.createElement('div');
   box.className = 'gift-box';
 
-  const line = document.createElement('p');
-  line.className = 'hint';
-  line.textContent = gift.lifetime
-    ? t('gift.activeLife')
-    : t('gift.activeLine', { date: new Date(gift.until).toLocaleDateString() });
-  box.appendChild(line);
+  if (gift.active) {
+    const line = document.createElement('p');
+    line.className = 'hint';
+    line.textContent = gift.lifetime
+      ? t('gift.activeLife')
+      : t('gift.activeLine', { date: new Date(gift.until).toLocaleDateString() });
+    box.appendChild(line);
+  }
 
-  // Anyone with a gift sees the tool, but only the owner passphrase (held by the
-  // Worker, never in this app) makes a code.
-  if (!gift.active) return box;
+  // Anyone can open this tool, but only the owner passphrase (held by the Worker,
+  // never in this app) makes a code — so the owner can make the very first code
+  // without already having a gift on this phone.
 
   const title = document.createElement('h4');
   title.textContent = t('gift.makeTitle');
@@ -4558,11 +4560,14 @@ function renderPremium() {
   }
 
   // Gift: a code opens Premium on this phone; the owner also gets the code maker.
-  const gift = s.gift || { active: false, owner: false, lifetime: false, until: 0 };
+  const gift = s.gift || { active: false, lifetime: false, until: 0 };
   if (s.on && s.phase === 'paid' && gift.active) {
     root.appendChild(giftInfo(gift));
   } else if (s.on && s.phase !== 'paid') {
     root.appendChild(giftBox());
+    // The maker sits under the redeem box too: the owner has to be able to make
+    // the first code before any gift is on this phone.
+    root.appendChild(giftInfo(gift));
   }
 
   const features = document.createElement('div');

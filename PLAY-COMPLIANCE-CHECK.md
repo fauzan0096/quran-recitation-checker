@@ -96,6 +96,9 @@ code bana kar be-paana Premium le sakta tha.
   `GIFT_KEY` (lamba random secret) aur `GIFT_OWNER` (aap ka owner phrase).
   `https://bayyin-push.anbiyawarsatul.workers.dev` khol kar `giftKey` aur `giftOwner` dono
   `true` dikhne chahiye.
+- Code banane ki jagah: app → Aur → **Bayyin Premium** → neeche "Gift code banayein" →
+  owner phrase likhein → **30 din / 1 saal / Hamesha**. Ye tool us waqt bhi dikhta hai jab
+  is phone par koi gift nahi hai, is liye pehla code bhi wahin se banta hai.
 
 ---
 
