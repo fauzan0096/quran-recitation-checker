@@ -63,31 +63,39 @@ jawab line-by-line hain.
 
 ---
 
-## 3. Do cheezein jo Play ke khilaaf ho sakti hain (aap ka faisla chahiye)
+## 3. Do cheezein jo Play ke khilaaf thin — dono theek ho gayin
 
-### 3.1 Kata hua "regular price" — misrepresentation ka khatra
+### 3.1 Kata hua "regular price" — hata diya
 
-Premium card par likha hai: *"Regular ₹299 — ab ₹99. Play Store yehi ₹99 leta hai."*
-Magar Play Console me base plan ka price **₹99** hai; ₹299 kabhi charge hi nahi hua. Ye
-"pehle 299 tha" wala dikhawa hai. India me consumer law (aur Play ki misrepresentation
-policy) me **jhooti kata hui qeemat** par sawal uthta hai — production me review ke doran
-bhi pakda ja sakta hai.
+Pehle Premium card par tha: *"Regular ₹299 — ab ₹99. Play Store yehi ₹99 leta hai."*
+Magar Play Console me base plan ka price **₹99** hai; ₹299 kabhi charge hi nahi hua. Jhooti
+kata hui qeemat India ke consumer law aur Play ki misrepresentation policy dono me sawal
+banti hai.
 
-**Do raste:** (a) kata hua price hata do — sirf ₹99 dikhe; (b) agar sach me intro offer
-chahiye to Play me "New customer acquisition" offer banao (₹99 pehle 3 mahine), phir app us
-offer ki qeemat dikhaye. Meri sifarish: **(a)** — sab se saaf, sab se kam risk.
+**Ab:** `premium.js` se `REGULAR_PRICES`, `REGULAR_USD` aur `wasPrice()` nikal gaye,
+`allPrices()` me `monthlyWas` nahi, `app.js` par card **sirf ek price** likhta hai (jo Play
+charge karega), aur `premium.priceNote` teen zubanon se hata diya. `LAUNCH_OFFER.on` pehle se
+`false` hai, is liye card par koi kata hua number aata hi nahi.
 
-### 3.2 Gift code ka CHECK_KEY — Premium muft banaya ja sakta hai
+### 3.2 Gift code ki chabi — ab Worker par
 
-`gift.js` me `CHECK_KEY = 'Q7m2-…'` likha hua hai aur file public hai. Jo bhi file parhe,
-woh **apna code bana kar be-paana Premium** le sakta hai (`BAYYIN-999-XXXX-XXXX`). Ye Play ki
-billing policy ka seedha violation nahi (paise nahi liye jate), magar subscription bechne wale
-app me "feature muft mil jata hai" wali baat **review me sawal** banti hai, aur aap ki kamai
-par seedha asar.
+Pehle `gift.js` me `CHECK_KEY = 'Q7m2-…'` likha tha aur file public thi: jo parhe wo apna
+code bana kar be-paana Premium le sakta tha.
 
-**Sifarish:** abhi ke liye CHECK_KEY badal do, aur aage ise Worker par rakho (code Worker se
-verify ho) — `bayyin.app` ka gift tool `?demo=1` par hi rahe. Ye baad ka kaam hai, aaj ka
-nahi.
+**Ab:**
+- Code `BAYYIN-ddd-NNNN-CCCCCCCC` hai; aakhri **8 harf HMAC-SHA256** ke hain jo Worker
+  `GIFT_KEY` se banata hai.
+- Chabi app me **kahin nahi** — na `gift.js`, na koi aur file. Is liye app ki file parh kar
+  code banaya nahi ja sakta.
+- Code **Worker se check hota hai** (`POST /gift`); sirf tab Premium khulta hai jab signature
+  sahi ho. Internet ek dafa chahiye (jo check hua, woh phone par reh jata hai).
+- Owner passphrase (`GIFT_OWNER`) bhi Worker par hai; app usay sirf type karwa kar bhejta hai
+  (`POST /gift/make`) aur phone par kuch nahi rakhta. Pehle wala phrase ka fingerprint
+  (`OWNER_LEN/SUM/WEIGHTED`) bhi nikal gaya.
+- Worker par ye do keys set karna baqi hain (`worker/README.md` me tareeqa):
+  `GIFT_KEY` (lamba random secret) aur `GIFT_OWNER` (aap ka owner phrase).
+  `https://bayyin-push.anbiyawarsatul.workers.dev` khol kar `giftKey` aur `giftOwner` dono
+  `true` dikhne chahiye.
 
 ---
 

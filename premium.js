@@ -415,7 +415,8 @@ export function priceFor(planId) {
 // Turn the whole thing off with `on: false` when it ends.
 export const LAUNCH_OFFER = {
   // Off on purpose: the launch price is the base plan's own price in Play now
-  // (₹99 / $3.33), and the card shows a crossed-out regular price beside it.
+  // (₹99 / $3.33), and the card shows that one amount only — no crossed-out
+  // "regular" price that was never charged (see PLAY-COMPLIANCE-CHECK.md §3.1).
   // Nothing here pretends to be a Play offer that the payment sheet must match.
   on: false,
   periods: 3, // months at the offer price, then the regular price
@@ -454,45 +455,12 @@ export function launchOffer(planId) {
   };
 }
 
-/**
- * The "regular" price shown crossed out beside a cheaper one.
- *
- * Display only: Play charges whatever the base plan costs, and the card shows
- * that same amount as the price. This number is only drawn when it is really
- * higher than what Play charges — a crossed-out price that was never charged
- * would be misleading.
- */
-export const REGULAR_PRICES = {
-  IN: 299,
-  PK: 899,
-  BD: 419,
-  NP: 479,
-  LK: 1079,
-};
-
-const REGULAR_USD = 6.66;
-
-function wasPrice(now) {
-  if (!now || !(now.amount > 0)) return null;
-  // A hand-set regular price is in the money of its own country: it is only used
-  // when the price shown is in that same money.
-  const localCurrency = COUNTRY_CURRENCY[now.region] || BASE.currency;
-  const fixed = now.currency === localCurrency ? REGULAR_PRICES[now.region] : 0;
-  // With a Play price only a regular price set by hand is ever crossed out: a
-  // computed one (SAR 25 out of $6.66) was never charged anywhere.
-  if (now.store && !fixed) return null;
-  const amount = fixed ? fixed : niceAmount(REGULAR_USD * (RATES[now.currency] || 1));
-  if (!amount || !(amount > now.amount)) return null;
-  return { currency: now.currency, amount, label: money(amount, now.currency) };
-}
-
 export function allPrices() {
   const monthly = priceFor('monthly');
   return {
     region: region(),
     monthly,
     yearly: priceFor('yearly'),
-    monthlyWas: wasPrice(monthly),
     monthlyOffer: launchOffer('monthly'),
   };
 }

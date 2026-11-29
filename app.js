@@ -4135,7 +4135,8 @@ function premiumLine(text) {
 
 /**
  * "Gift code hai?" — a code from the owner (or from anyone the owner gave one to)
- * opens Premium on this phone. Checked on the phone, offline; see gift.js.
+ * opens Premium on this phone. The code is judged by our Worker, because the
+ * secret that signs it is not in this file; see gift.js.
  */
 function giftBox() {
   const box = document.createElement('div');
@@ -4157,7 +4158,7 @@ function giftBox() {
   input.autocomplete = 'off';
   input.spellcheck = false;
   input.setAttribute('autocapitalize', 'characters');
-  input.placeholder = 'BAYYIN-365-XXXX-XXXXXX';
+  input.placeholder = 'BAYYIN-365-XXXX-XXXXXXXX';
 
   const go = document.createElement('button');
   go.type = 'button';
@@ -4168,20 +4169,41 @@ function giftBox() {
   note.className = 'hint';
   note.hidden = true;
 
-  const submit = () => {
-    const result = redeemGift(input.value);
+  // The Worker is the one place a code is judged, so this tap waits for it: say
+  // that it is checking rather than leaving the button dead for a second.
+  let busy = false;
+  const submit = async () => {
+    if (busy) return;
+    busy = true;
+    go.disabled = true;
+    note.hidden = false;
+    note.textContent = t('gift.checking');
+
+    const result = await redeemGift(input.value);
+
+    busy = false;
+    go.disabled = false;
     if (!result.ok) {
-      note.hidden = false;
-      note.textContent = result.reason === 'bad' ? t('gift.bad') : t('gift.badFormat');
+      note.textContent =
+        result.reason === 'bad'
+          ? t('gift.bad')
+          : result.reason === 'offline'
+            ? t('gift.offline')
+            : result.reason === 'gift not configured'
+              ? t('gift.notReady')
+              : t('gift.badFormat');
       return;
     }
-    toast(result.owner ? t('gift.owner') : t('gift.ok'));
+    note.hidden = true;
+    toast(t('gift.ok'));
     renderPremium();
     renderPremiumCard();
     paintPremiumTabs();
   };
 
-  go.addEventListener('click', submit);
+  go.addEventListener('click', () => {
+    submit();
+  });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') submit();
   });
@@ -4206,7 +4228,9 @@ function giftInfo(gift) {
     : t('gift.activeLine', { date: new Date(gift.until).toLocaleDateString() });
   box.appendChild(line);
 
-  if (!gift.owner) return box;
+  // Anyone with a gift sees the tool, but only the owner passphrase (held by the
+  // Worker, never in this app) makes a code.
+  if (!gift.active) return box;
 
   const title = document.createElement('h4');
   title.textContent = t('gift.makeTitle');
@@ -4215,12 +4239,24 @@ function giftInfo(gift) {
   hint.className = 'hint';
   hint.textContent = t('gift.makeHint');
 
+  const phrase = document.createElement('input');
+  phrase.type = 'password';
+  phrase.className = 'gift-input';
+  phrase.autocomplete = 'off';
+  phrase.spellcheck = false;
+  phrase.placeholder = t('gift.ownerLabel');
+  phrase.setAttribute('aria-label', t('gift.ownerLabel'));
+
   const choices = document.createElement('div');
   choices.className = 'gift-choices';
 
   const out = document.createElement('output');
   out.className = 'gift-code';
   out.textContent = '—';
+
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.hidden = true;
 
   const copy = document.createElement('button');
   copy.type = 'button';
@@ -4253,14 +4289,32 @@ function giftInfo(gift) {
     make.type = 'button';
     make.className = 'btn ghost small';
     make.textContent = label;
-    make.addEventListener('click', () => {
-      out.textContent = makeGiftCode(days);
+    make.addEventListener('click', async () => {
+      if (!phrase.value.trim()) {
+        note.hidden = false;
+        note.textContent = t('gift.ownerLabel');
+        phrase.focus();
+        return;
+      }
+      make.disabled = true;
+      note.hidden = false;
+      note.textContent = t('gift.checking');
+
+      const result = await makeGiftCode(days, phrase.value);
+
+      make.disabled = false;
+      if (!result.ok) {
+        note.textContent = result.reason === 'offline' ? t('gift.offline') : t('gift.ownerBad');
+        return;
+      }
+      note.hidden = true;
+      out.textContent = result.code;
       copy.disabled = false;
     });
     choices.appendChild(make);
   }
 
-  box.append(title, hint, choices, out, copy);
+  box.append(title, hint, phrase, choices, out, copy, note);
   return box;
 }
 
@@ -4331,23 +4385,10 @@ function renderPremium() {
       const amount = document.createElement('strong');
       amount.className = 'premium-plan-price';
       const offer = id === 'monthly' ? s.prices.monthlyOffer : null;
-      const was = id === 'monthly' ? s.prices.monthlyWas : null;
-      const nowLabel = offer ? offer.label : price.label;
-      const wasLabel = offer ? price.label : was ? was.label : '';
-      if (wasLabel && wasLabel !== nowLabel) {
-        // The regular price crossed out small on top, the price Play charges big
-        // under it (see .premium-plan-price in v2.css).
-        const old = document.createElement('s');
-        old.className = 'was';
-        old.textContent = wasLabel;
-        const now = document.createElement('span');
-        now.className = 'now';
-        now.textContent = nowLabel;
-        amount.classList.add('is-offer');
-        amount.append(old, now);
-      } else {
-        amount.textContent = price.label;
-      }
+      // One price only: what Play will charge (or, in a browser, the country
+      // table). A crossed-out "regular" price that was never charged is not
+      // drawn at all — see PLAY-COMPLIANCE-CHECK.md §3.1.
+      amount.textContent = offer ? offer.label : price.label;
 
       const note = document.createElement('span');
       note.className = 'premium-plan-note';
@@ -4355,8 +4396,6 @@ function renderPremium() {
         let text = t('premium.offerNote', { offer: offer.label, n: offer.periods, regular: price.label });
         if (offer.endsAt) text += ` ${t('premium.offerUntil', { date: offer.endsAt })}`;
         note.textContent = text;
-      } else if (wasLabel) {
-        note.textContent = t('premium.priceNote', { was: wasLabel, now: nowLabel });
       } else {
         note.textContent = id === 'yearly' ? t('premium.yearlyNote') : t('premium.monthlyNote');
       }

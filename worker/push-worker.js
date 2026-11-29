@@ -107,6 +107,95 @@ function privateKeyState(text) {
   }
 }
 
+// ------------------------------------------------------------------ gift codes
+// A gift code is  BAYYIN-ddd-NNNN-CCCCCCCC  where the last eight characters are
+// a signature over `ddd-NNNN` made with a secret that only this Worker holds
+// (`GIFT_KEY`). The app has no copy of the secret, so a code cannot be minted by
+// reading the app's files — it can only be made here, with the owner passphrase
+// (`GIFT_OWNER`). Both are read from the environment first and then from KV, like
+// the VAPID values above (a Git deploy resets the dashboard variables).
+
+const GIFT_PREFIX = 'BAYYIN';
+const GIFT_ALPH = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const GIFT_DAYS_LEN = 3;
+const GIFT_NONCE_LEN = 4;
+const GIFT_CHECK_LEN = 8;
+
+async function giftSettings(env) {
+  const found = {
+    key: String(env.GIFT_KEY || '').trim(),
+    owner: String(env.GIFT_OWNER || '').trim(),
+  };
+  if (found.key && found.owner) return found;
+  if (!env.SUBS) return found;
+
+  try {
+    const [key, owner] = await Promise.all([
+      env.SUBS.get('GIFT_KEY'),
+      env.SUBS.get('GIFT_OWNER'),
+    ]);
+    return {
+      key: found.key || String(key || '').trim(),
+      owner: found.owner || String(owner || '').trim(),
+    };
+  } catch (error) {
+    return found;
+  }
+}
+
+function giftBase32(bytes, length) {
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const byte of new Uint8Array(bytes)) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5 && out.length < length) {
+      out += GIFT_ALPH[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+    if (out.length >= length) break;
+  }
+  return out;
+}
+
+async function giftCheck(secret, days, nonce) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    encoder.encode(`${GIFT_PREFIX}|${days}|${nonce}`)
+  );
+  return giftBase32(signature, GIFT_CHECK_LEN);
+}
+
+/** Compare two short strings without leaking where they differ. */
+function sameText(left, right) {
+  const a = String(left || '');
+  const b = String(right || '');
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function normaliseGift(text) {
+  return String(text || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+function giftIsBase32(text) {
+  for (const char of text) if (GIFT_ALPH.indexOf(char) < 0) return false;
+  return true;
+}
+
 async function vapidHeaders(origin, config) {
   const header = base64url(encoder.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const now = Math.floor(Date.now() / 1000);
@@ -491,6 +580,7 @@ export default {
 
     if (request.method === 'GET') {
       const config = await settings(env);
+      const gift = await giftSettings(env);
       if (url.pathname === '/vapid') return json({ key: config.publicKey || '' });
 
       // Diagnostics: open this URL in a browser to see whether the cron is
@@ -527,6 +617,8 @@ export default {
         vapidPublic: Boolean(config.publicKey),
         vapidPrivate: privateKeyState(config.privateKey),
         vapidSubject: Boolean(config.subject),
+        giftKey: Boolean(gift.key),
+        giftOwner: Boolean(gift.owner),
       });
     }
 
@@ -537,6 +629,62 @@ export default {
       data = await request.json();
     } catch (error) {
       data = {};
+    }
+
+    // Check a gift code. The secret never leaves this Worker, so this is the only
+    // place a code can be judged: a tampered app cannot mint one.
+    if (url.pathname === '/gift') {
+      const gift = await giftSettings(env);
+      if (!gift.key) return json({ ok: false, error: 'gift not configured' }, 503);
+
+      const plain = normaliseGift(data.code);
+      const expectedLength =
+        GIFT_PREFIX.length + GIFT_DAYS_LEN + GIFT_NONCE_LEN + GIFT_CHECK_LEN;
+      if (!plain.startsWith(GIFT_PREFIX) || plain.length !== expectedLength) {
+        return json({ ok: false, error: 'format' }, 400);
+      }
+
+      const body = plain.slice(GIFT_PREFIX.length);
+      const days = body.slice(0, GIFT_DAYS_LEN);
+      const nonce = body.slice(GIFT_DAYS_LEN, GIFT_DAYS_LEN + GIFT_NONCE_LEN);
+      const written = body.slice(GIFT_DAYS_LEN + GIFT_NONCE_LEN);
+      if (!/^\d{3}$/.test(days) || !giftIsBase32(nonce) || !giftIsBase32(written)) {
+        return json({ ok: false, error: 'format' }, 400);
+      }
+
+      const check = await giftCheck(gift.key, days, nonce);
+      if (!sameText(check, written)) return json({ ok: false, error: 'bad' }, 403);
+
+      const count = Number(days);
+      return json({ ok: true, days: count, lifetime: count === 0 });
+    }
+
+    // Make one code: only the owner passphrase opens this. `GIFT_OWNER` is never
+    // written in the app — the owner types it into the tool and it reaches only
+    // this Worker over HTTPS.
+    if (url.pathname === '/gift/make') {
+      const gift = await giftSettings(env);
+      if (!gift.key || !gift.owner) {
+        return json({ ok: false, error: 'gift not configured' }, 503);
+      }
+
+      const typed = String(data.owner || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ');
+      const wanted = gift.owner.toLowerCase().replace(/\s+/g, ' ');
+      if (!sameText(typed, wanted)) return json({ ok: false, error: 'owner' }, 403);
+
+      const count = Math.max(0, Math.min(999, Math.round(Number(data.days) || 0)));
+      const days = String(count).padStart(3, '0');
+      const nonce = giftBase32(crypto.getRandomValues(new Uint8Array(3)), GIFT_NONCE_LEN);
+      const check = await giftCheck(gift.key, days, nonce);
+      return json({
+        ok: true,
+        code: `${GIFT_PREFIX}-${days}-${nonce}-${check}`,
+        days: count,
+        lifetime: count === 0,
+      });
     }
 
     if (url.pathname === '/subscribe') {

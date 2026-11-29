@@ -233,7 +233,7 @@ addStrings('roman', {
   'gift.hint': 'Jo code aap ko diya gaya ho yahan daalein — Premium usi waqt khul jayega.',
   'gift.redeem': 'Code lagayein',
   'gift.bad': 'Yeh code ghalat hai. Spelling dobara check karein.',
-  'gift.badFormat': 'Yeh code ki shakal theek nahi — BAYYIN-365-XXXX-XXXXXX jaisa hona chahiye.',
+  'gift.badFormat': 'Yeh code ki shakal theek nahi — BAYYIN-365-XXXX-XXXXXXXX jaisa hona chahiye.',
   'gift.owner': 'Aap ka apna phone khul gaya — ab aap jitne chahein code bana sakte hain.',
   'gift.ok': 'Premium khul gaya. Alhamdulillah!',
   'gift.activeLife': 'Is phone par Premium hamesha ke liye khula hai.',
@@ -247,6 +247,11 @@ addStrings('roman', {
   'gift.month': '30 din',
   'gift.year': '1 saal',
   'gift.life': 'Hamesha',
+  'gift.checking': 'Worker se check ho raha hai…',
+  'gift.offline': 'Internet nahi — code Worker se check hota hai. Ek dafa internet se khol kar lagayein.',
+  'gift.notReady': 'Gift code abhi set nahi hua — Worker par GIFT_KEY daalna baqi hai.',
+  'gift.ownerLabel': 'Owner phrase',
+  'gift.ownerBad': 'Owner phrase ghalat hai (ya Worker par GIFT_OWNER set nahi hua).',
 });
 
 addStrings('ur', {
@@ -475,7 +480,7 @@ addStrings('ur', {
   'gift.hint': 'جو کوڈ آپ کو دیا گیا ہو یہاں ڈالیں — پریمیم اسی وقت کھل جائے گا۔',
   'gift.redeem': 'کوڈ لگائیں',
   'gift.bad': 'یہ کوڈ غلط ہے۔ ہجے دوبارہ دیکھیں۔',
-  'gift.badFormat': 'کوڈ کی شکل ٹھیک نہیں — BAYYIN-365-XXXX-XXXXXX جیسی ہونی چاہیے۔',
+  'gift.badFormat': 'کوڈ کی شکل ٹھیک نہیں — BAYYIN-365-XXXX-XXXXXXXX جیسی ہونی چاہیے۔',
   'gift.owner': 'آپ کا اپنا فون کھل گیا — اب آپ جتنے چاہیں کوڈ بنا سکتے ہیں۔',
   'gift.ok': 'پریمیم کھل گیا۔ الحمدللہ!',
   'gift.activeLife': 'اس فون پر پریمیم ہمیشہ کے لیے کھلا ہے۔',
@@ -489,6 +494,11 @@ addStrings('ur', {
   'gift.month': '30 دن',
   'gift.year': '1 سال',
   'gift.life': 'ہمیشہ',
+  'gift.checking': 'ورکر سے جانچا جا رہا ہے…',
+  'gift.offline': 'انٹرنیٹ نہیں — کوڈ ورکر سے جانچا جاتا ہے۔ ایک بار انٹرنیٹ سے کھول کر لگائیں۔',
+  'gift.notReady': 'گفٹ کوڈ ابھی سیٹ نہیں ہوا — ورکر پر GIFT_KEY ڈالنا باقی ہے۔',
+  'gift.ownerLabel': 'Owner phrase',
+  'gift.ownerBad': 'Owner phrase غلط ہے (یا ورکر پر GIFT_OWNER سیٹ نہیں ہوا)۔',
 });
 
 addStrings('en', {
@@ -717,7 +727,7 @@ addStrings('en', {
   'gift.hint': 'Enter a code you have been given — Premium opens at once.',
   'gift.redeem': 'Apply code',
   'gift.bad': 'That code is not valid. Check the spelling and try again.',
-  'gift.badFormat': 'That is not a code — it should look like BAYYIN-365-XXXX-XXXXXX.',
+  'gift.badFormat': 'That is not a code — it should look like BAYYIN-365-XXXX-XXXXXXXX.',
   'gift.owner': 'Your own phone is unlocked — you can make codes for anyone now.',
   'gift.ok': 'Premium is open. Alhamdulillah!',
   'gift.activeLife': 'Premium is open on this phone for good.',
@@ -731,4 +741,9 @@ addStrings('en', {
   'gift.month': '30 days',
   'gift.year': '1 year',
   'gift.life': 'Lifetime',
+  'gift.checking': 'Checking with the server…',
+  'gift.offline': 'No internet — the code is checked by our server. Open it once with a connection.',
+  'gift.notReady': 'Gift codes are not set up yet — GIFT_KEY is missing on the server.',
+  'gift.ownerLabel': 'Owner phrase',
+  'gift.ownerBad': 'The owner phrase is wrong (or GIFT_OWNER is not set on the server).',
 });

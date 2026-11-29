@@ -155,14 +155,18 @@ Status line par sirf **Bayyin** ka naam aata hai.
   `Intl.NumberFormat` se:
   - Mahina / Saal: **IN ₹99 / ₹799 · PK 299 / 2400 · BD 139 / 1120 ·
     NP 159 / 1280 · LK 359 / 2900 · baqi mulk $3.33 / $26.66**
-  - Kata hua regular price (`REGULAR_PRICES`: IN 299, PK 899, BD 419, NP 479,
-    LK 1079, baqi $6.66) sirf tab dikhta hai jab wo asli price se zyada ho.
+  - **Sirf ek price** dikhti hai — jo Play charge karega. Kata hua "regular"
+    price jaan-boojh kar hata diya: ₹299 kabhi charge nahi hua, aur jhooti kata
+    hui qeemat Play ki misrepresentation policy ke khilaaf hai
+    (`PLAY-COMPLIANCE-CHECK.md` §3.1).
 - **Sab kuch device par:** `tc.premium*` keys. Koi account, koi server.
 - **Kharidari ki jaanch:** TWA me Digital Goods API, phir Play ki apni
   `listPurchases()` — jo Play name kare wahi Premium kholta hai. Har launch par
   `restore()` chalta hai, lapse/cancel/refund khud band ho jate hain.
-- **Gift codes** (`gift.js`) — owner phrase se apne phone par, aur
-  `BAYYIN-ddd-NNNN-CCCCCC` codes dost ke liye.
+- **Gift codes** (`gift.js`) — `BAYYIN-ddd-NNNN-CCCCCCCC`; aakhri 8 harf Worker
+  ka HMAC signature hain (secret `GIFT_KEY`). Chabi app me **nahi** hai, is liye code
+  phone par nahi banti: check aur make dono Worker se (internet ek dafa). Owner
+  passphrase (`GIFT_OWNER`) bhi Worker par hai — app me us ka koi nishan bhi nahi.
 - **`?demo=1`** par hi test buttons aate hain; normal app me kabhi nahi.
 
 ## Hifz Test, Murajaa, Report

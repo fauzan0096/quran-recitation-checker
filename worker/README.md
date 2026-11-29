@@ -108,3 +108,40 @@ ijazat aur subscription khud ho jati hai, aur azaan ka waqt bhi wahin se jata ha
 - Play (TWA) me bhi ye wahi Web Push hai.
 - Subscription expire ho jaye to Worker `404/410` par usay khud delete kar deta hai;
   app dobara on karne par naya ban jata hai.
+
+
+## Gift codes — `/gift` and `/gift/make`
+
+A gift code is `BAYYIN-ddd-NNNN-CCCCCCCC`. The last eight characters are an
+HMAC-SHA256 signature over `BAYYIN|ddd|NNNN`, made here with a secret the app
+does **not** have. That is what stops anyone who reads the app's files from
+minting a code: a code can only be made and judged by this Worker.
+
+Two values are needed (environment first, then KV, like the VAPID ones):
+
+| Name | What it is | Where to get it |
+| --- | --- | --- |
+| `GIFT_KEY` | a long random secret (32+ characters) | make one: `openssl rand -hex 32` |
+| `GIFT_OWNER` | the owner passphrase, typed in the app's gift tool | yours — never written in the repo |
+
+Set them in **Cloudflare dashboard → the `bayyin-push` Worker → Settings →
+Variables and Secrets** (add both as **Secret**, not plain text), or in KV:
+
+```sh
+npx wrangler secret put GIFT_KEY
+npx wrangler secret put GIFT_OWNER
+```
+
+`GIFT_KEY` badalne se **purane codes band ho jate hain** (signature phir match
+nahi karti) — is liye badalne ke baad naye codes bana kar baant dein.
+
+### Endpoints
+
+- `POST /gift` `{ code }` → `{ ok: true, days, lifetime }`, or
+  `{ ok: false, error: 'format' | 'bad' | 'gift not configured' }`.
+  `days: 0` means Premium for good.
+- `POST /gift/make` `{ owner, days }` → `{ ok: true, code, days, lifetime }`, or
+  `{ ok: false, error: 'owner' | 'gift not configured' }`.
+
+Opening the Worker's root URL shows `giftKey` and `giftOwner` as `true`/`false`,
+so a missing secret is visible without reading any logs.

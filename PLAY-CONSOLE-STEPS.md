@@ -230,11 +230,12 @@ subscription **publish/activate nahi hoti** (draft ban jati hai). Ek dafa ka kaa
    - Base plan ID: `monthly` (default)
    - Billing period: **1 month**, **Auto-renewing**
    - Renewal type: charge full price (default)
-5. **Set price** → India: **₹299**. Baqi mulkon ke liye:
+5. **Set price** → India: **₹99**. Baqi mulkon ke liye:
    - chahein to "Set prices automatically" (Play khud convert karega), ya
-   - manual: Pakistan 899 PKR, Bangladesh 419 BDT, Nepal 479 NPR, Sri Lanka 1079 LKR.
-6. **Introductory offer** (base plan ke andar): **3 months**, ek dafa per user —
-   price ₹99 (baqi mulkon me $3.33 ke barabar).
+   - manual: Pakistan 299 PKR, Bangladesh 139 BDT, Nepal 159 NPR, Sri Lanka 359 LKR.
+6. **Introductory offer:** koi nahi — base plan ka price hi ₹99 hai. Purana offer
+   bana hua ho to **Deactivate** kar dein, warna app ka card aur Play ki sheet
+   alag alag price dikhayenge.
    - **Eligibility: "New customer acquisition" → "Never had this subscription"
      rakhein.** Yehi wo setting hai jo offer ko Play ki sheet me khud-ba-khud
      dikhati hai (Play Console me "auto-applying" naam ki koi cheez nahi hoti —
@@ -256,7 +257,7 @@ subscription **publish/activate nahi hoti** (draft ban jati hai). Ek dafa ka kaa
 Wahi steps, bas:
 - Product ID: `premium_yearly`
 - Base plan: `yearly`, **1 year**, auto-renewing
-- India: **₹2699** (PK 8099 / BD 3779 / NP 4319 / LK 9759)
+- India: **₹799** (PK 2400 / BD 1120 / NP 1280 / LK 2900)
 - 3 din ka free trial
 
 ### 5.4 Testers ke liye free kharidari
