@@ -10,6 +10,44 @@ Forms me **answer type** kya chunna hai.
 
 ---
 
+## Banane ka tareeqa (phone par, 10 minute)
+
+Google Forms ka koi app nahi hai — Chrome me chalta hai, aur phone par theek chalta hai.
+
+1. Chrome kholen → `forms.google.com` → us Google account se sign in karein jo hamesha
+   rahega (yahi form ka malik rahega; baad me account badalna mushkil hota hai).
+2. Ooper **Blank** (ya **+**) par tap karein → naya khaali form khul jayega.
+3. **Untitled form** par tap kar ke naam paste karein: `Bayyin — beta test feedback`.
+   Uske neeche **Form description** par tap kar ke neeche wala description paste karein.
+4. Ooper **⋮** (teen dots) → **Settings** → ye chaar cheezein set karein:
+   - **Collect email addresses** → **Verified**
+   - **Limit to 1 response** → **off**
+   - **Presentation → Show progress bar** → **on**
+   - **Presentation → Confirmation message** → `JazakAllah! Aap ka jawab mil gaya.`
+   Phir peeche aa jayen (settings khud save hoti hain).
+5. Neeche dahin taraf **+** (ya side me floating +) par tap → question ka type chunein:
+   **Short answer**, **Paragraph**, **Multiple choice**, **Checkboxes**, **Linear scale**.
+6. Sawal ka text likhein, phir options likhein (`Add option` se naya option). Har sawal ke
+   neeche **Required** ka toggle on/off karein — upar wali table ke mutabiq.
+7. **Linear scale** wale sawal me: range **1 to 5**, label (1) = `Bohat mushkil`,
+   label (5) = `Bohat asaan`.
+8. Upar **eye** (Preview) icon dabayein → form khud bhar kar dekhein ke sab theek hai.
+   Us test ka jawab baad me **Responses → ⋮ → Delete all responses** se hata dein, warna
+   ginti me aap ka apna jawab bhi shamil ho jayega.
+9. Upar **Send** → **link** (🔗) icon → **Copy** → WhatsApp par testers ko bhej dein.
+   **Shorten URL** tick karna zaroori nahi (link wahi rehta hai).
+10. Jawab aane par **Responses** tab → **Summary** me har sawal ka graph dikhega. Wahin se
+    `PLAY-CONSOLE-STEPS.md` §7.9 ke jawab bharein.
+
+**Do aasan tips:**
+- Phone par editor tang lage to Chrome **⋮ → Desktop site** on kar lein — bilkul computer
+  jaisa khul jayega.
+- Form ka link **kabhi nahi badalta**, chahe aap sawal ya options baad me badlein. Is liye
+  link ek dafa bhejne ke baad bhi theek rehta hai. (Sawal **delete** na karein — purane
+  jawab us se juda rehte hain; naya sawal add karna behtar hai.)
+
+---
+
 ## Form settings (banane se pehle)
 
 | Setting | Kya rakhein | Kyun |
