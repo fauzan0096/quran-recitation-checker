@@ -35,17 +35,20 @@ Urdu listing (agar add karein):
 
 ## Short description (max 80)
 
-Paste karein (75 characters, sirf English):
+Paste karein (77 characters, sirf English):
 
 ```
-Recite and check your Quran recitation on your phone — nothing is uploaded.
+Recite and check your Quran recitation on your phone — audio never leaves it.
 ```
 
-Doosra option (74 characters):
+Doosra option (76 characters):
 
 ```
-Record and check your Quran recitation on your phone. Nothing is uploaded.
+Record and check your Quran recitation on your phone. Audio never leaves it.
 ```
+
+Note: purana "nothing is uploaded" bhi sach tha, magar ab push ki wajah se "audio never
+leaves it" zyada saaf hai — koi reviewer isi line par sawal na uthaye.
 
 ---
 
@@ -82,7 +85,7 @@ Ye poora text ek hi baar me paste kar dein — pehle Urdu, phir English (dono mi
 حفظ پلان (سبق / سبقی / مراجعہ)، ہدف ٹیسٹ جس میں قاری کی آواز دہرائی جا سکتی ہے، مراجعہ کی یاد دہانی، اور «میری رپورٹ» — Google Play سے ماہانہ یا سالانہ سبسکرپشن۔ کسی بھی وقت منسوخ کریں۔
 
 رازداری
-آپ کی تلاوت، ریکارڈنگ، تسبیح اور پیش رفت آپ کے فون میں رہتی ہے۔ کوئی اکاؤنٹ نہیں، کوئی تجزیہ نہیں، کوئی اشتہار نہیں، اور کوئی آواز اپ لوڈ نہیں ہوتی۔
+آپ کی تلاوت، ریکارڈنگ، تسبیح اور پیش رفت آپ کے فون میں رہتی ہے۔ کوئی اکاؤنٹ نہیں، کوئی تجزیہ نہیں، کوئی اشتہار نہیں، اور کوئی آواز اپ لوڈ نہیں ہوتی۔ روز یاد دہانی کے نوٹیفکیشن (آپ کی مرضی سے، شروع میں بند) ہمارے اپنے سرور سے جاتے ہیں — اُس میں صرف آپ کا وقت اور نماز کے اوقات ہوتے ہیں، آپ کی جگہ یا آواز نہیں۔
 
 قرآن کا متن تنزیل (Tanzil) سے ہے اور اسے بدلا نہیں جاتا؛ قاری کی آواز EveryAyah.com سے آتی ہے۔
 
@@ -116,6 +119,7 @@ Hifz plan (sabaq / sabqi / murajaa), Hifz Test with the qari on repeat, murajaa 
 
 PRIVACY
 Your recitation, recordings, tasbeeh and progress stay in your phone. There is no account, no analytics, no advertising, and no audio is uploaded. The speech model runs on the device.
+Daily reminders and the azaan are optional push notifications, off by default. When you turn them on, our own Cloudflare Worker keeps only your push address, your time zone, a week of prayer times and the reminder hour — never your location, your audio or any result.
 
 The Quran text is the Tanzil Uthmani text and is never altered. Reciter audio is streamed from EveryAyah.com when you ask for it.
 ```
@@ -149,10 +153,27 @@ Pehli release: aya-ba-aya tilawat check, mushaf, Roz ki Naiki, namaz ke auqaat, 
 
 ## Data safety (questionnaire ke jawab)
 
-- Does your app collect or share any of the required user data types? **No**
-- Is all of the user data collected by your app encrypted in transit? **Yes** (audio is streamed over HTTPS only when you ask for it; nothing about the person is sent)
-- Do you provide a way for users to request that their data be deleted? **Not applicable — nothing leaves the device**
+> **29 November 2026:** push notifications ab hamare Cloudflare Worker se jati hain, is liye
+> "koi data collect nahi" wala purana jawab sach nahi raha. Neeche wale jawab hi dein.
+
+- Does your app collect or share any of the required user data types? **Yes**
+- **Location → Approximate location** — collected, purpose **App functionality**, optional, not
+  shared, encrypted in transit. (Namaz ke auqaat phone par bante hain; Worker ko sirf auqaat ka
+  waqt aur time zone jata hai, GPS coordinates nahi.)
+- **Device or other IDs** — collected, purpose **App functionality**, optional, not shared,
+  encrypted in transit. (Browser ka push endpoint; us se koi shakhs pehchana nahi jata.)
+- **App activity → Other actions** — collected, purpose **App functionality**, optional, not
+  shared, encrypted in transit. (Reminder ka waqt aur notification ka chhota text.)
+- Is all of the user data collected by your app encrypted in transit? **Yes**
+- Do you provide a way for users to request that their data be deleted? **Yes** — Settings → Namaz
+  → Roz yaad dehani → push off (usi waqt mit jata hai), ya email gormefauzan@gmail.com.
+- Is all of the data collection optional? **Yes** — sirf push chalu karne par ye teen cheezein
+  jati hain; baqi poora app kuch collect nahi karta.
 - Microphone: used only while the person is reciting, processed on the device, never uploaded.
+
+**Kyun "No" ab jhoot hota hai:** `push.js` Worker ko `subscription`, `timezone`, `prayers`
+(7 din ke auqaat) aur `time` bhejta hai; `worker/push-worker.js` unhe KV me `sub:` keys me
+rakhta hai. Poora tafseel `privacy.html` me hai.
 
 ---
 

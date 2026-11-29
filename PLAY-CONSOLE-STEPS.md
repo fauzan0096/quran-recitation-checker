@@ -102,24 +102,36 @@ Screen poochhta hai: *"Is all or some functionality restricted?"*
 
 App content → **Data safety → Start**.
 
-1. *"Does your app collect or share any of the required user data types?"* → **No**.
-   (Isi jawab se poora lamba form skip ho jata hai — sirf tasdeeq maangi jati hai.)
-2. *"Have you reviewed and accounted for all data types in the Data safety section?"* →
-   **Yes** (tick karein).
-3. Aage jo confirmation aaye ("You have declared that your app does not collect or share
-   user data") → **Save**.
-4. Agar kabhi *"Is all user data encrypted in transit?"* poochha jaye → **Yes** — app ki
-   har network request HTTPS par hoti hai.
+> **29 November 2026 par badla:** push notifications ab hamare Cloudflare Worker se jati hain,
+> is liye purana "koi data collect nahi" wala jawab sach nahi raha. Play me galat Data safety
+> declaration "misrepresentation" ka case banta hai — is liye yahan wale jawab hi dein.
 
-**Kyun "No" sach hai (aapke mann me clear ho jaye):**
-- App **kuch bhi upload nahi karti**: zubaan, theme, reading position, tasbih count, hifz
-  progress, backup — sab phone ke local storage me.
-- Tilawat ka audio sirf check hone tak memory me rehta hai, phir mit jata hai.
-- Mic sirf Record dabane par chalta hai aur aawaz device chhodti nahi.
-- Network sirf teen kaam: speech model ka ek dafa download (Hugging Face CDN), IndoPak
-  mushaf ke safhat (Quran.com — sirf page number), aur qari ki audio (EveryAyah.com).
-  In me se kisi me naam/email/phone/location nahi jata.
-- Kahin account nahi banta, is liye "data deletion" ka sawal hi nahi uthta.
+1. *"Does your app collect or share any of the required user data types?"* → **Yes** (sirf neeche
+   wale teen, aur sirf jab user khud push chalu kare).
+2. **Location → Approximate location** → collected · **App functionality** · optional · not shared ·
+   encrypted in transit.
+   (Namaz ke auqaat phone par bante hain; Worker ko sirf auqaat ka waqt aur time zone jata hai,
+   coordinates nahi. Isi liye "precise location" nahi — sirf "approximate".)
+3. **Device or other IDs** → collected · App functionality · optional · not shared · encrypted in
+   transit. (Browser ka push endpoint — us se koi shakhs pehchana nahi jata.)
+4. **App activity → Other actions** → collected · App functionality · optional · not shared ·
+   encrypted in transit. (Reminder ka waqt aur notification ka chhota text.)
+5. *"Is all of the user data collected by your app encrypted in transit?"* → **Yes** — har request
+   HTTPS par.
+6. *"Do you provide a way for users to request that their data be deleted?"* → **Yes**
+   - In-app: Settings → Namaz → Roz yaad dehani → push off (Worker se usi waqt mit jata hai).
+   - Email: gormefauzan@gmail.com
+7. *"Is all of the data collection optional?"* → **Yes** — poora baqi app kuch collect nahi karta;
+   sirf push chalu karne par ye teen cheezein jati hain.
+8. Confirmation screen → **Save**. Aakhir me **Publish changes**.
+
+**Agar aap "Location" declare karna hi nahi chahte:** is ka ek hi rasta hai — Worker ko namaz ke
+auqaat bhejna band kar dein. Phir azaan ka notification waqt par nahi aa sakta, kyunke web par app
+band hone ke baad khud notification set karne ka koi tareeqa nahi. Is liye declare karna hi sach hai.
+
+**Kyun "No" ab jhoot hota hai:** `push.js` har subscription ke saath `timezone`, `prayers`
+(7 din ke auqaat) aur `time` Worker ko bhejta hai, aur `worker/push-worker.js` usay KV me
+rakhta hai (`sub:` keys).
 
 ### 1.6 AI-generated content / AI assets
 

@@ -175,7 +175,9 @@ subscription disclosure) → `STORE-LISTING.md`. Feature graphic aur screenshots
 1. **Create app** → name `Bayyin — Quran Tilawat Check`, default language.
 2. **App content**:
    - Privacy policy URL: `privacy.html` ka live link.
-   - Data safety: *koi data collect nahi*, *koi share nahi*, *ads nahi* (mic device par hi).
+   - Data safety: **collect = Yes** — sirf `Location (approximate)`, `Device or other IDs` aur
+     `App activity → Other actions`, aur woh bhi sirf jab user push chalu kare. Poora step-by-step
+     `PLAY-CONSOLE-STEPS.md` §1.5 me hai. (Ads: **No**. Audio upload: **No** — mic device par hi.)
    - Content rating questionnaire (Education / Reference).
    - Target audience 13+ (religious content, no ads).
 3. **Store listing**:
