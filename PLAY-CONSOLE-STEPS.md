@@ -421,6 +421,9 @@ hain), magar App integrity se SHA-256 le kar pehle hi daal dein to behtar.
 Play English me poochhta hai. Ye jawab is app ke asli test se banaye gaye hain — jaisa hua
 waisa hi likha hai.
 
+Testers se feedback jama karne ka form **`TESTER-FEEDBACK-FORM.md`** me tayyar hai (7 sawal,
+3 minute). Neeche wale jawab usi form ke responses se bharein — apne mann se kuch na likhein.
+
 **How did you recruit testers?**
 ```
 Twelve testers from family, friends and local hifz students were invited with the Closed
