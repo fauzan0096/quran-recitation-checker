@@ -172,3 +172,92 @@ kholi, istemal ki, aur 14 din tak opted-in rahe. Aage barhne ka rasta:
    English block paste karein — us me har tabdeeli likhi hai jo test ke doran hui.
 5. Form ke jawab **testers ki asli baat** se bharein; apne mann se tareef na likhein —
    reviewer wahi dekh raha hota hai.
+
+
+---
+
+# Pichhle 20 din — tareekh ke hisaab se
+
+12 November se 1 December 2026 tak. Har din ki asli tabdeeliyan (git history se), aam
+istemal karne wale ki zubaan me.
+
+## 1 December 2026
+- **Qari 4 se 11**: As-Sudais, Ash-Shuraim, Maher Al-Muaiqly, **Yasser Ad-Dussary**,
+  Ahmed Al-Ajamy, Saad Al-Ghamdi, Abu Bakr Ash-Shatri (sab EveryAyah se).
+
+## 29 November 2026
+- **Mushaf ke andar bar**: 🔍 Talash, 🎙 Qari, safha number — safha chhota nahi hota.
+- **Talash**: surah + ayat, safha number, juz, Madani/IndoPak, ya Arabic lafz se.
+- **Qari safhe ke saath**: parhi ja rahi ayat par rang, safha khud agla; Alafasy par
+  lafz-ba-lafz rang; IndoPak par "پارہ" theek.
+- **Privacy policy nayi**: push (kya server par, kahan, kaise delete), qari ki awaaz,
+  font, speech library — sab naam le kar. **Data safety** ke jawab theek.
+- **Kata hua "Regular ₹299" hata diya** — card par sirf Play ki qeemat.
+- **Gift code ab server se** sign/check hota hai; chabi app me nahi.
+
+## 28 November 2026
+- **Mushaf ka frame do rang ka**: bahar hara jaali, andar neela line, har line ke neeche
+  halki lakeer.
+- Production access ke **jawab tayyar**, aur testers ke liye **Google Form** (7 sawal).
+
+## 25 November 2026
+- **Notification deri ka asli sabab mila**: push Worker deploy hi nahi ho raha tha —
+  theek hua. Ab har minute ka cron, azaan ka 15 minute window, yaad dehani 3 ghante,
+  Roz ki Naiki 08:00–12:00; ek kharab subscription baqi sab ko nahi rokta.
+- **Check tez**: fast mode sach me greedy, prompt chhota, har step ka waqt error report
+  me; cellular par model download se pehle poochha jata hai.
+
+## 20 November 2026
+- **Harakat** ab ghalti nahi — vowel ka farq "qareeb", saath mushaf ka lafz aur harakat.
+- **Hamza aur madd ka farq**: `مَآبًا` aur `مِئَابًا` ab ek nahi.
+- Check ke baad sirf **"Bayyin"** ka naam; README poora naya.
+- **Roz ki Naiki ka takhreej** Shamela se jaanch kar theek (5 sunnah + 1 hadith).
+- Speech library **apne Cloudflare Worker** se aati hai (CDN fallback).
+
+## 19–18 November 2026
+- **Model app ke andar** bundle (Bayyin Tiny, 39 MB); Base apne domain se — Hugging Face
+  ki zaroorat nahi.
+- **Pehla opening halka**: model idle waqt load, cellular par nahi.
+- **Model Web Worker me**: check ke doran app freeze nahi hoti.
+- Paisa/currency ke do bug aur do runtime edges theek.
+
+## 16–17 November 2026
+- **iPhone mushaf**: asli height aur guarded fit — blank safha khatam (Android waisa hi).
+- **Cancel button** gift wale phone par bhi chalta hai.
+- Native wrapper (Capacitor + Play Billing) ka raasta aur docs tayyar.
+
+## 15 November 2026
+- **Play ki qeemat bilkul waisi** dikhti hai (koi conversion nahi); startup fail ho to
+  asli error line; update agle kholne par lagta hai.
+- **Mushaf frame me fit**; **Qari** button: poori surah / yeh safha / chuni hui ayat.
+- **Qibla sooi** bina lag; offer card ke andar rehta hai.
+- **Azaan**: jo recording chuni wahi bajti hai; compass screen ke sath shuru; azaan test
+  atakta nahi.
+- **Offline** cache se opening; location mana ho to **shehron ki list**.
+- **Reload** usi screen par; **back** asli history.
+
+## 14 November 2026
+- **Play Billing** theek: SKU `bayyin_premium` / `premium_yearly`, purchase Play ki apni
+  list se confirm, Chrome ka asli error dikhta hai, restore har launch par.
+- **assetlinks** dono fingerprint ke saath; Play Console ke naye UI ke notes.
+
+## 13 November 2026
+- **Azaan ki do recordings** (Mohammad Duste 1 aur 2) — pehli dafa apni awaaz app me.
+- **Mushaf**: dark safha, Madani lines ka fix, poora Amiri Quran font, gap/full-page/back
+  ke bugs.
+- **Play listing** mukammal: naam `بيّن — Bayyin`, Urdu + English description, English
+  short description, 8 screenshots, contact email, content rating, app access, ads,
+  AI-generated content ka jawab, privacy URL.
+- **Package `bayyin.app`** aur 12 testers × 14 din ka poora tareeqa.
+- **Hifz plan**: qari 1/3/5 dafa repeat.
+
+## 12 November 2026
+- **Quran ka text** kabhi kata ya ulta nahi — fix.
+- App **boot na hone** wala bug (duplicate `const`, splash guard).
+- **Ek jaise awaaz wale harf** (ص/س/ش) ab sahi gine jate hain, "unsure" ghalti nahi.
+- **Accuracy naapi** ja sakti hai; **backup** share hota hai.
+- **Mushaf poora safha**, swipe se page; duain overflow nahi.
+- **Bottom bar 5 tab**: Quran, Namaz, Duaein, Tasbeeh, Aur.
+- **Azaan** notification se chalti hai; **borrowed recordings hata di** — sirf apni.
+- **Push ki bunyad**: Cloudflare Worker, VAPID, KV (pehle 10 minute ka cron, baad me
+  1 minute).
