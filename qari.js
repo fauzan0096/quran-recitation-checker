@@ -28,6 +28,42 @@ export const RECITERS = {
     mirror: 'ar.alafasy',
     name: 'Mishary Rashid Alafasy',
   },
+  sudais: {
+    dir: 'Abdurrahmaan_As-Sudais_192kbps',
+    mirror: 'ar.abdurrahmaansudais',
+    name: 'Abdurrahman As-Sudais',
+  },
+  shuraim: {
+    dir: 'Saood_ash-Shuraym_128kbps',
+    mirror: 'ar.saoodshuraym',
+    name: 'Saud Ash-Shuraim',
+  },
+  muaiqly: {
+    dir: 'MaherAlMuaiqly128kbps',
+    mirror: 'ar.mahermuaiqly',
+    name: 'Maher Al-Muaiqly',
+  },
+  dussary: {
+    // No mirror edition: EveryAyah only (the Islamic Network CDN has none).
+    dir: 'Yasser_Ad-Dussary_128kbps',
+    mirror: '',
+    name: 'Yasser Ad-Dussary',
+  },
+  ajamy: {
+    dir: 'ahmed_ibn_ali_al_ajamy_128kbps',
+    mirror: 'ar.ahmedajamy',
+    name: 'Ahmed bin Ali Al-Ajamy',
+  },
+  ghamadi: {
+    dir: 'Ghamadi_40kbps',
+    mirror: 'ar.ghamadi',
+    name: 'Saad Al-Ghamdi',
+  },
+  shatri: {
+    dir: 'Abu_Bakr_Ash-Shaatree_128kbps',
+    mirror: 'ar.shaatree',
+    name: 'Abu Bakr Ash-Shatri',
+  },
   husary: { dir: 'Husary_128kbps', mirror: 'ar.husary', name: 'Mahmoud Khalil Al-Husary' },
   basit: {
     dir: 'Abdul_Basit_Murattal_64kbps',
@@ -114,7 +150,9 @@ export function urlsFor(surah, aya) {
   const list = [`${BASE}${info.dir}/${pad(surah)}${pad(aya)}.mp3`];
 
   const index = globalIndex(surah, aya);
-  if (index) list.push(`${MIRROR}${info.mirror}/${index}.mp3`);
+  // A reciter without a mirror edition has '' there: EveryAyah alone is enough,
+  // and a made-up mirror URL would only be tried and fail.
+  if (index && info.mirror) list.push(`${MIRROR}${info.mirror}/${index}.mp3`);
 
   return list;
 }

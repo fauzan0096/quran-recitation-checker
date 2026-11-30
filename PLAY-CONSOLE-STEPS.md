@@ -437,6 +437,10 @@ waisa hi likha hai.
 Testers se feedback jama karne ka form **`TESTER-FEEDBACK-FORM.md`** me tayyar hai (7 sawal,
 3 minute). Neeche wale jawab usi form ke responses se bharein — apne mann se kuch na likhein.
 
+App me jo tabdeeliyan hui hain (Play par daalne ke baad), un ki poori list
+**`UPDATE-LOG.md`** me hai — uska English block "what changes did you make" wale jawab me
+jaata hai.
+
 **How did you recruit testers?**
 ```
 Twelve testers from family, friends and local hifz students were invited with the Closed
