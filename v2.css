@@ -2677,6 +2677,14 @@ body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .page-text {
   gap: 6px;
   margin: 0;
   flex: 0 0 auto;
+  /* The bar slides away by itself after a tap, so the safha stays clean; a tap
+     on the page brings it back (see armMushafBar in app.js). */
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.mushaf-page.is-bar-hidden .mpage-bar {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
 }
 
 .mpage-btn {

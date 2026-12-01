@@ -1151,6 +1151,30 @@ function paintPlayingTime(ms) {
 
 // ------------------------------------------------------ the page's bottom bar
 
+// The bar goes away on its own, so the safha stays clean of buttons; a tap on
+// the page brings it back. A bar that stays on top of the ayaat all the time is
+// what made the printed page look like an app screen.
+const BAR_HIDE_MS = 4000;
+let barHideTimer = null;
+
+/** Show the bar and hide it again after `delay` ms (never while a panel is open). */
+function armMushafBar(delay = BAR_HIDE_MS) {
+  const page = mushafScope();
+  if (!page) return;
+  page.classList.remove('is-bar-hidden');
+  if (barHideTimer) window.clearTimeout(barHideTimer);
+  barHideTimer = null;
+  // A panel is opened from the bar and sits over the page: the bar stays under
+  // it, so the panel can always be closed again.
+  if (state.mushafPanel) return;
+  barHideTimer = window.setTimeout(() => {
+    barHideTimer = null;
+    if (state.mushafPanel) return;
+    const live = mushafScope();
+    if (live && !live.classList.contains('is-bar-hidden')) live.classList.add('is-bar-hidden');
+  }, Math.max(600, Number(delay) || BAR_HIDE_MS));
+}
+
 /** The aya the qari starts from: the one tapped, else the page's first aya. */
 function mushafStartAya() {
   const key = state.selectedKey;
@@ -1267,7 +1291,12 @@ function mushafBar(page) {
 
   wordsBtn('bigger', 'A+', 2, t('mpage.wordsBigger'));
 
+  // Every tap on the bar counts as use: the bar then goes away by itself, a
+  // moment after the choice is made (a panel that opens keeps it on screen).
+  bar.addEventListener('click', () => armMushafBar(1400));
+
   paintMushafBar(bar);
+  armMushafBar();
   return bar;
 }
 
@@ -1328,6 +1357,7 @@ function renderMushafBar(page) {
   const nextBar = mushafBar(target);
   if (oldBar) oldBar.replaceWith(nextBar);
   else target.appendChild(nextBar);
+  armMushafBar();
 
   const oldPanel = target.querySelector('.mpage-panel');
   if (!state.mushafPanel) {
@@ -2377,9 +2407,20 @@ function renderMushafPage() {
   page.appendChild(mushafBar(page));
   if (state.mushafPanel) page.appendChild(mushafPanelEl(page, state.mushafPanel));
 
+  // A tap on the safha itself (not on the bar or its panel) brings the bar
+  // back, so a hidden bar is always one tap away.
+  page.addEventListener('pointerdown', (event) => {
+    const target = event.target;
+    if (target && target.closest && target.closest('.mpage-bar, .mpage-panel')) return;
+    armMushafBar();
+  });
+
   if (state.turn) page.classList.add(state.turn === 'fwd' ? 'turn-fwd' : 'turn-back');
   state.turn = '';
   els.ayaList.appendChild(page);
+  // The bar is on screen for a moment and then slides away, so the safha is
+  // read like a printed page; a tap brings it back.
+  armMushafBar();
   // A page turn while the qari is reciting keeps the colour on the right aya.
   if (state.playingKey) {
     for (const seg of page.querySelectorAll('.aya-seg')) {
