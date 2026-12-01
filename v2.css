@@ -2667,12 +2667,12 @@ body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .page-text {
 /* ================================================================== */
 /* The bar and its panel never make the safha smaller: on the full-screen page
    they float over the bottom, and the text keeps a clear strip for them. */
-/* Four boxes of the same width: talash, qari, the size of the safha and the
-   page number. A grid instead of flex, so no box can come out smaller than the
-   one beside it. */
+/* Six boxes of one size, two even rows: talash, qari and the safha number on
+   the first; A−, the size of the safha and A+ on the second. A grid instead of
+   flex, so no box can come out smaller than the one beside it. */
 .mpage-bar {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
   gap: 6px;
   margin: 0;
@@ -2714,6 +2714,16 @@ body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .page-text {
   font-family: 'Amiri Quran', var(--arabic);
   font-size: 15px;
   letter-spacing: 0;
+}
+/* A− / A+: the words of the safha, smaller or bigger. */
+.mpage-btn.mpage-words {
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0;
+}
+.mpage-btn[disabled] {
+  opacity: 0.45;
+  cursor: default;
 }
 
 body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .mpage-bar {

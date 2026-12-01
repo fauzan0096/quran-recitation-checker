@@ -146,14 +146,33 @@ const CHUNK = 25;
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const SIZE_MIN = 18;
 const SIZE_MAX = 44;
+// The printed safha has 15 lines. A− / A+ on the page give every lafz more room
+// by printing fewer lines (13, 11, 9) or less room by printing more (17, 19, 21).
+const LINES_DEFAULT = 15;
+const LINES_MIN = 9;
+const LINES_MAX = 21;
+const LINES_KEY = 'tc.mushafLines';
+
+/** The line count chosen for the safha, or the print's own 15. */
+function readMushafLines() {
+  try {
+    const value = Number(localStorage.getItem(LINES_KEY));
+    if (Number.isInteger(value) && value >= LINES_MIN && value <= LINES_MAX) return value;
+  } catch (error) {
+    /* private mode: the print's 15 lines */
+  }
+  return LINES_DEFAULT;
+}
 
 const state = {
   mode: 'surah', // surah | page | search
   mushaf: 'madani', // madani | indopak
   mushafFull: true, // the mushaf tab opens as one full page, like a printed mus'haf
+  mushafLines: readMushafLines(), // 15 as printed; A− / A+ change how many lines
   surah: 1,
   page: 1,
   indopakLens: null, // words per printed line of the IndoPak page, when known
+  mushafLens: [], // words per line of the safha on screen right now
   turn: '', // 'fwd' | 'back' while a page turn is being drawn
   verses: [],
   visible: CHUNK,
@@ -1199,18 +1218,11 @@ function mushafBar(page) {
     return item;
   };
 
-  // Four even boxes, words only: an emoji makes one box wider than its
-  // neighbour, and three long words in a row pushed the safha number out.
+  // Boxes of one size: talash, qari and the safha number on the first row; the
+  // words' size and the page's own size on the second. Six even boxes, so no box
+  // is smaller than the one beside it.
   button('search', t('mpage.search'));
   button('qari', t('mpage.qari'));
-
-  // The size of the safha sits in this same bar, in words. The floating ✕ of the
-  // old page read as "close" — a cross never says "make the page small".
-  const sizeBtn = document.createElement('button');
-  sizeBtn.type = 'button';
-  sizeBtn.className = 'mpage-btn mpage-size';
-  sizeBtn.addEventListener('click', () => toggleMushafFull(page));
-  bar.appendChild(sizeBtn);
 
   const pageBtn = document.createElement('button');
   pageBtn.type = 'button';
@@ -1219,6 +1231,34 @@ function mushafBar(page) {
   pageBtn.title = t('page.label');
   pageBtn.addEventListener('click', () => toggleMushafPanel(page, 'search'));
   bar.appendChild(pageBtn);
+
+  const wordsBtn = (id, label, delta, title) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'mpage-btn mpage-words';
+    item.dataset.words = id;
+    item.textContent = label;
+    item.title = title;
+    item.setAttribute('aria-label', title);
+    item.addEventListener('click', () => changeMushafLines(delta));
+    bar.appendChild(item);
+    return item;
+  };
+
+  // A− makes the words smaller (fewer, longer lines), A+ bigger (more lines):
+  // the fit gives every lafz the width of its line, so fewer lines mean smaller
+  // words and more lines mean bigger ones.
+  wordsBtn('smaller', 'A−', -2, t('mpage.wordsSmaller'));
+
+  // The size of the safha itself, in words. The floating ✕ of the old page read
+  // as "close" — a cross never says "make the page small".
+  const sizeBtn = document.createElement('button');
+  sizeBtn.type = 'button';
+  sizeBtn.className = 'mpage-btn mpage-size';
+  sizeBtn.addEventListener('click', () => toggleMushafFull(page));
+  bar.appendChild(sizeBtn);
+
+  wordsBtn('bigger', 'A+', 2, t('mpage.wordsBigger'));
 
   paintMushafBar(bar);
   return bar;
@@ -1238,6 +1278,28 @@ function paintMushafBar(bar) {
     size.textContent = label;
     size.title = label;
   }
+
+  // The words' size stops at the smallest and the largest page.
+  const smaller = bar.querySelector('[data-words="smaller"]');
+  const bigger = bar.querySelector('[data-words="bigger"]');
+  if (smaller) smaller.disabled = state.mushafLines >= LINES_MAX;
+  if (bigger) bigger.disabled = state.mushafLines <= LINES_MIN;
+}
+
+/** A− / A+: the same page in more or fewer lines, so the words grow or shrink. */
+function changeMushafLines(delta) {
+  const next = Math.max(LINES_MIN, Math.min(LINES_MAX, state.mushafLines + delta));
+  if (next === state.mushafLines) return;
+  state.mushafLines = next;
+  try {
+    localStorage.setItem(LINES_KEY, String(next));
+  } catch (error) {
+    /* private mode: the choice lasts this session */
+  }
+  // The remembered size was measured for the old line count.
+  state.mushafFit = null;
+  renderList();
+  refitMushafSoon();
 }
 
 function toggleMushafPanel(page, id) {
@@ -1855,6 +1917,24 @@ function pageMax() {
   return state.mushaf === 'indopak' ? INDOPAK_PAGES : MADANI_PAGE_TOTAL;
 }
 
+/**
+ * The lines of the safha on screen.
+ *
+ * At the print's own 15 lines the printed line breaks are used, so every lafz
+ * sits where the mus'haf has it. Another count (A− / A+ in the bar) is the same
+ * page cut into that many even lines: fewer lines give every word more room and
+ * more lines give it less, so the words can be made bigger or smaller, and not
+ * one word is dropped.
+ */
+function linesForPage() {
+  const words = state.verses.reduce((n, verse) => n + verse.words.length, 0);
+  if (state.mushafLines === LINES_DEFAULT) {
+    const printed = state.mushaf === 'madani' ? madaniPageLines(state.page) : state.indopakLens;
+    if (Array.isArray(printed) && printed.reduce((a, b) => a + b, 0) === words) return printed;
+  }
+  return evenLines(words, state.mushafLines);
+}
+
 async function showList() {
   if (!isLoaded()) return;
   state.visible = CHUNK;
@@ -2209,10 +2289,11 @@ function renderMushafPage() {
   text.lang = 'ar';
   text.dir = 'rtl';
 
-  // Madani: the page is cut into its 15 printed lines. IndoPak (or any page the
-  // line data does not fit) keeps the flowing text.
-  const lens = state.mushaf === 'madani' ? madaniPageLines(state.page) : state.indopakLens;
-  const asLines = Array.isArray(lens) && renderMadaniLines(text, page, lens);
+  // The lines of the safha: the print's own fifteen, or the count chosen with
+  // A− / A+ in the bar. Only when even those lines do not add up is the page
+  // left as one flow of text.
+  state.mushafLens = linesForPage();
+  const asLines = renderMadaniLines(text, page, state.mushafLens);
   if (!asLines) {
     text.classList.remove('is-lines');
     text.textContent = '';
@@ -2599,6 +2680,7 @@ function fitMadaniLines(text) {
     remembered.mushaf === state.mushaf &&
     remembered.width === width &&
     remembered.full === full &&
+    remembered.lines === state.mushafLines &&
     remembered.size
   ) {
     text.style.fontSize = `${remembered.size}px`;
@@ -2668,7 +2750,7 @@ function fitMadaniLines(text) {
   // 15 printed lines can still be taller than the frame on a short screen: let the
   // page scroll rather than cut the last line off.
   markTall(text.closest('.mushaf-page'), text, text.scrollHeight > room + 1);
-  state.mushafFit = { page: state.page, mushaf: state.mushaf, width, full, size: finalSize };
+  state.mushafFit = { page: state.page, mushaf: state.mushaf, width, full, lines: state.mushafLines, size: finalSize };
 }
 
 /**
