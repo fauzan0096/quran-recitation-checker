@@ -1353,26 +1353,20 @@ function renderMushafBar(page) {
   const target = page && page.isConnected ? page : mushafScope();
   if (!target) return;
 
-  const oldBar = target.querySelector('.mpage-bar');
+  // One bar and one panel, never two: anything left over is dropped first, so
+  // they can never come one behind the other.
+  target.querySelectorAll('.mpage-bar').forEach((node) => node.remove());
+  target.querySelectorAll('.mpage-panel').forEach((node) => node.remove());
+
   const nextBar = mushafBar(target);
-  if (oldBar) oldBar.replaceWith(nextBar);
-  else target.appendChild(nextBar);
+  target.appendChild(nextBar);
   armMushafBar();
 
-  const oldPanel = target.querySelector('.mpage-panel');
-  if (!state.mushafPanel) {
-    if (oldPanel) oldPanel.remove();
-    return;
-  }
-  if (oldPanel && oldPanel.dataset.panel === state.mushafPanel) {
-    paintMushafPanel(oldPanel);
-    return;
-  }
-  if (oldPanel) oldPanel.remove();
+  if (!state.mushafPanel) return;
   target.insertBefore(mushafPanelEl(target, state.mushafPanel), nextBar);
 }
 
-/** The panel that opens above the bar: search or qari. */
+/** The panel above the bar. Talash and qari are two tabs of the one panel. */
 function mushafPanelEl(page, id) {
   const panel = document.createElement('div');
   panel.className = 'mpage-panel';
@@ -1380,8 +1374,27 @@ function mushafPanelEl(page, id) {
 
   const head = document.createElement('div');
   head.className = 'mpage-head';
-  const title = document.createElement('strong');
-  title.textContent = id === 'qari' ? t('mpage.qari') : t('mpage.search');
+
+  // Both are tabs of this single panel, so choosing the other never opens a
+  // second panel behind this one.
+  const tabs = document.createElement('div');
+  tabs.className = 'mpage-tabs';
+  for (const [tabId, label] of [
+    ['search', t('mpage.search')],
+    ['qari', t('mpage.qari')],
+  ]) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'mpage-tab';
+    item.dataset.tab = tabId;
+    item.textContent = label;
+    item.addEventListener('click', () => {
+      state.mushafPanel = tabId;
+      renderMushafBar(page);
+    });
+    tabs.appendChild(item);
+  }
+
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'mpage-x';
@@ -1391,9 +1404,16 @@ function mushafPanelEl(page, id) {
     state.mushafPanel = '';
     renderMushafBar(page);
   });
-  head.append(title, close);
+
+  head.append(tabs, close);
   panel.appendChild(head);
-  panel.appendChild(id === 'qari' ? qariPanelBody(page) : searchPanelBody(page));
+
+  const search = searchPanelBody(page);
+  search.dataset.tab = 'search';
+  const qari = qariPanelBody(page);
+  qari.dataset.tab = 'qari';
+  panel.append(search, qari);
+
   paintMushafPanel(panel);
   return panel;
 }
@@ -1712,6 +1732,16 @@ function qariPanelBody(page) {
 /** Keep the panel's live bits in step with the app's state. */
 function paintMushafPanel(panel) {
   if (!panel) return;
+
+  // One panel with two tabs: only the chosen one is on screen.
+  const tab = state.mushafPanel === 'qari' ? 'qari' : 'search';
+  for (const button of panel.querySelectorAll('.mpage-tab')) {
+    button.classList.toggle('is-on', button.dataset.tab === tab);
+  }
+  for (const body of panel.querySelectorAll('.mpage-body[data-tab]')) {
+    body.hidden = body.dataset.tab !== tab;
+  }
+
   const start = mushafStartAya();
   const label = panel.querySelector('[data-live="start"]');
   if (label) {
