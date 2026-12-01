@@ -2649,28 +2649,43 @@ body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .page-text {
 /* ================================================================== */
 /* The bar and its panel never make the safha smaller: on the full-screen page
    they float over the bottom, and the text keeps a clear strip for them. */
+/* Four boxes of the same width: talash, qari, the size of the safha and the
+   page number. A grid instead of flex, so no box can come out smaller than the
+   one beside it. */
 .mpage-bar {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
   gap: 6px;
   margin: 0;
   flex: 0 0 auto;
 }
 
 .mpage-btn {
-  flex: 1 1 0;
   min-width: 0;
-  padding: 8px 6px;
-  border-radius: 12px;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 4px;
+  border-radius: 11px;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.2;
+  letter-spacing: 0.1px;
+  line-height: 1.15;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+.mpage-btn:active {
+  transform: scale(0.97);
 }
 .mpage-btn.is-on {
   background: var(--green);
@@ -2678,29 +2693,22 @@ body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .page-text {
   color: #fff;
 }
 .mpage-btn.mpage-num {
-  flex: 0 0 auto;
-  min-width: 74px;
   font-family: 'Amiri Quran', var(--arabic);
   font-size: 15px;
-}
-/* The size of the safha: as wide as its own word needs, so the three word
-   buttons around it keep the rest of the bar. */
-.mpage-btn.mpage-size {
-  flex: 0 0 auto;
-  min-width: 0;
+  letter-spacing: 0;
 }
 
 body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .mpage-bar {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 8px;
+  right: 8px;
+  bottom: max(10px, env(safe-area-inset-bottom));
   z-index: 6;
   padding: 6px;
   border-radius: 16px;
   background: var(--card);
   border: 1px solid var(--line);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22);
 }
 
 .mpage-panel {

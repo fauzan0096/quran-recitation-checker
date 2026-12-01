@@ -98,6 +98,25 @@ export async function indopakPageLines(page) {
   }
 }
 
+/**
+ * The same page cut into `count` lines of nearly equal words, in order.
+ *
+ * Used when the printed line breaks cannot be had (offline) or do not add up to
+ * the words on the page: a hafizi mus'haf is 15 lines, and a page of flowing
+ * text is not that. The counts always add up to `total`, so not one word is lost.
+ */
+export function evenLines(total, count = 15) {
+  const words = Math.max(0, Math.floor(Number(total) || 0));
+  const lines = Math.max(1, Math.floor(Number(count) || 1));
+  if (!words) return [];
+  if (words <= lines) return Array.from({ length: words }, () => 1);
+  const base = Math.floor(words / lines);
+  const extra = words % lines;
+  const out = [];
+  for (let i = 0; i < lines; i += 1) out.push(base + (i < extra ? 1 : 0));
+  return out;
+}
+
 /** Pure: Quran.com `by_page` answer -> words per line, or null if unusable. */
 export function linesFromApi(data) {
   const counts = new Map();

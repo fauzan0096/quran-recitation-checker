@@ -30,7 +30,7 @@ import {
   madaniPageLines,
   madaniPageOf,
 } from './madani-layout.js';
-import { indopakPage, indopakPageLines, INDOPAK_PAGES } from './indopak.js';
+import { indopakPage, indopakPageLines, evenLines, INDOPAK_PAGES } from './indopak.js';
 import { alignWords, WORD_STATUS } from './align.js';
 import { tajweedHints } from './tajweed.js';
 import { normalizeArabic } from './normalize.js';
@@ -1200,8 +1200,10 @@ function mushafBar(page) {
     return item;
   };
 
-  button('search', `🔍 ${t('mpage.search')}`);
-  button('qari', `🎙 ${t('mpage.qari')}`);
+  // Four even boxes, words only: an emoji makes one box wider than its
+  // neighbour, and three long words in a row pushed the safha number out.
+  button('search', t('mpage.search'));
+  button('qari', t('mpage.qari'));
 
   // The size of the safha sits in this same bar, in words. The floating ✕ of the
   // old page read as "close" — a cross never says "make the page small".
@@ -1867,8 +1869,16 @@ async function showList() {
       if (state.mushaf === 'indopak') {
         setGlobalStatus(t('status.indopak', { page: state.page }));
         const list = await indopakPage(state.page);
-        state.indopakLens = await indopakPageLines(state.page);
+        const printed = await indopakPageLines(state.page);
         state.verses = list.map((entry) => verseFromText(entry.surah, entry.aya, entry.text));
+        // An IndoPak page is printed in 15 lines, like a hafizi mus'haf. The
+        // printed line breaks are worth using only when they account for exactly
+        // the words this page shows (they count the basmala of a surah, which is
+        // drawn on its own line here); otherwise the page is cut into 15 even
+        // lines, so it is never left as one flow of text.
+        const words = state.verses.reduce((n, verse) => n + verse.words.length, 0);
+        const printedTotal = Array.isArray(printed) ? printed.reduce((a, b) => a + b, 0) : -1;
+        state.indopakLens = printedTotal === words ? printed : evenLines(words, 15);
         // Remember which page each aya came from: the qari can then turn the
         // page straight to it instead of guessing.
         state.verses.forEach((verse) => indopakPageOf.set(keyOf(verse.surah, verse.aya), state.page));
