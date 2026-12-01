@@ -278,10 +278,26 @@ Wahi steps, bas:
    chahiye.
 6. **Cancel test**: Play Store → Payments & subscriptions → Subscriptions → cancel →
    app kholen → wapas free ho jana chahiye.
-7. Agar **"Purchase did not finish"** aata hai to paywall par ab Chrome ka **asli
-   error** likha aata hai (`NotSupportedError`, `SecurityError`, `NotAllowedError`,
-   `OperationError` ya jo bhi ho). Wo line jaisi hai waisi hi bhejein — usi se pata
-   chalta hai ke masla SKU ka hai, tap ka, ya acknowledge ka.
+7. Agar purchase nahi chalti to paywall par **do line** aati hain: Chrome ka asli
+   error (`NotAllowedError`, `NotSupportedError`, `SecurityError`,
+   `OperationError`) aur uske neeche **trace line**. Usi line se masla pata chalta
+   hai — jaisi hai waisi hi bhejein:
+
+   | Trace | Matlab | Kya karein |
+   | --- | --- | --- |
+   | `play=0`, `ref=-` | app ne khud ko Play build na samjha | app **Play se** install karein, browser se nahi |
+   | `play=1`, `dg=0` | is install me Digital Goods API hi nahi | **naya AAB** jisme Play Billing on ho (PWABuilder me Play Billing checkbox, ya bubblewrap `features.playBilling`), phir naya version Play par |
+   | `dg=1`, `svc=0` | service se connect inkar | 1 ghanta ruk kar app **uninstall → Play se dobara install** (Play/assetlinks verification cache) |
+   | `svc=1`, `items=0` | Play ne product ids nahi diye | Play Console me Product ID **`bayyin_premium`** / **`premium_yearly`**, base plan `monthly` / `yearly`, dono **Active + published** |
+   | `svc=1`, `own=0` | Play ki list khali — koi chalti hui subscription nahi | wohi Google account, subscription active (section 5.5.1) |
+
+   Aur agar sheet kholne ke bajaye "**plan par dobara tap karein**" aata hai: pehla
+   tap store ko warm kar raha tha (Chrome sheet sirf usi tap me kholta hai jis me
+   maanga gaya ho) — **dobara tap** se sheet khul jata hai. Launch par store khud
+   warm hota hai, is liye aam tor par yeh line nahi aati.
+
+8. Sheet kholne se pehle hi app launch par store se price pooch leti hai
+   (`warmUp`), is liye pehla tap hi seedha sheet par jata hai.
 
 ### 5.5.1 Agar kharidari ke baad Premium na khule
 
@@ -431,51 +447,31 @@ hain), magar App integrity se SHA-256 le kar pehle hi daal dein to behtar.
 
 ### 7.9 Production access ke jawab (English, copy-paste)
 
-Play English me poochhta hai. Ye jawab is app ke asli test se banaye gaye hain — jaisa hua
-waisa hi likha hai.
+Play English me poochhta hai. **Neeche ke jawab templates hain, verified tester results nahi.** Har bracket ko apne asal data se badlein. Play Console ka actual tester count/test period aur testers ke asli feedback ke baghair koi claim submit na karein.
 
-Testers se feedback jama karne ka form **`TESTER-FEEDBACK-FORM.md`** me tayyar hai (7 sawal,
-3 minute). Neeche wale jawab usi form ke responses se bharein — apne mann se kuch na likhein.
+Testers se feedback jama karne ka form **`TESTER-FEEDBACK-FORM.md`** me tayyar hai. Jawab us form aur apne test notes se bharein — andaza laga kar nahi.
 
-App me jo tabdeeliyan hui hain (Play par daalne ke baad), un ki poori list
-**`UPDATE-LOG.md`** me hai — uska English block "what changes did you make" wale jawab me
-jaata hai.
+App me jo tabdeeliyan hui hain, unki list **`UPDATE-LOG.md`** me hai. Sirf wahi changes likhein jo Closed testing ke testers ko waqai mile the.
 
 **How did you recruit testers?**
 ```
-Twelve testers from family, friends and local hifz students were invited with the Closed
-testing opt-in link, shared on WhatsApp. Each one was asked to accept the invitation,
-install the app from Google Play, and keep the opt-in active for the full 14 days.
+I recruited [actual number] testers through [actual channels]. [Explain how they joined the Closed testing track and whether they installed the Play test build. Do not claim 12 testers or 14 days unless Play Console confirms it.]
 ```
 
 **How did you test the app?**
 ```
-Testers used the build from the Closed testing track for 14 continuous days. They recited
-ayat from different surahs and checked the word-by-word result, read the mushaf page by
-page in both Madani and IndoPak scripts, used the daily aya and hadith page, prayer times,
-qibla and azaan, and tried both the free features and the Premium ones (Hifz plan, Hifz
-Test, Murajaa and report). I collected a short written note from each tester every few
-days.
+[Describe what you and your testers actually tested, the devices used, how often the app was used, and the real test period. List only features they really tried. State honestly whether subscription purchase was tested successfully.]
 ```
 
 **What did testers find?**
 ```
-1. The first recitation check could wait for the on-device speech model to download, so
-   it felt slow on mobile data.
-2. Words were sometimes marked wrong when the only difference was a hamza seat or a madd
-   (for example مَآبًا read as مِئَابًا), or a short vowel.
-3. The mushaf page did not fit small screens in full-page view, and could show a blank
-   area when it was shrunk.
-4. The azaan options played the same recording, and the Qari could not be started from the
-   current page or from a chosen aya.
-5. Pull-to-refresh sent the reader back to the first page instead of the current one, and
-   the back button did not always return to the previous screen.
-6. Reminder notifications arrived late, or not at all.
-7. Some phones showed a different currency than the Play payment sheet.
-8. The app needed a connection for the first launch before it worked offline.
+[Summarise feedback actually received. Include concrete problems or positive feedback only when supported by responses. If feedback is still being collected, say so plainly.]
 ```
 
 **What changes did you make?**
+
+Use only changes that were actually deployed to the test track. Remove any item below that you did not verify or that testers did not receive.
+
 ```
 1. Faster checks: fast mode now uses greedy decoding, the prompt sent to the model is
    capped, and per-check timings are logged in the error report so slowness can be
@@ -498,10 +494,9 @@ days.
 
 **Anything else we should know?**
 ```
-The app has no account and stores nothing on a server. Recitation audio, tasbeeh, progress
-and the hifz plan all stay on the device, and the speech model runs on the device. Quran
-text is the Tanzil Uthmani text and is never changed or reordered. Premium is a
-subscription sold only through Google Play Billing.
+The app has no account. Recitation audio, tasbeeh, progress and the hifz plan stay on the device, and the speech model runs on the device. If a user enables push reminders, the Worker stores the push endpoint, time zone, prayer schedule and reminder time until push is turned off.
+
+Quran text is the Tanzil Uthmani text and is never changed or reordered. Premium is sold only through Google Play Billing.
 ```
 
 

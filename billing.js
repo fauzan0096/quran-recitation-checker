@@ -22,6 +22,7 @@ import {
   isPlayBuild,
   PLANS,
   premiumState,
+  priceFor,
   saveStorePrices,
 } from './premium.js';
 
@@ -139,6 +140,22 @@ function priceRecord(item) {
   return { currency, value, amount };
 }
 
+/**
+ * The total the payment sheet is handed when Play returned no item details: the
+ * app's own table for this region (premium.js). Play's sheet looks the product
+ * up itself and shows its own price, so this only has to be a valid amount.
+ */
+function ownPrice(planId) {
+  try {
+    const price = priceFor(planId);
+    const amount = Number(price && price.amount);
+    if (!price || !price.currency || !isFinite(amount) || amount <= 0) return null;
+    return { currency: String(price.currency), value: String(price.amount), amount };
+  } catch (error) {
+    return null;
+  }
+}
+
 /** Keep the prices Play quoted, so the paywall shows what it will charge. */
 function rememberPrices(items) {
   const map = {};
@@ -163,15 +180,22 @@ async function details(service, force = false) {
   if (!force && detailCache.items.length && Date.now() - detailCache.at < DETAIL_TTL) {
     return detailCache.items;
   }
-  try {
-    const list = await service.getDetails([SKU.monthly, SKU.yearly]);
-    const items = Array.isArray(list) ? list : [];
-    if (items.length) detailCache = { at: Date.now(), items };
-    rememberPrices(items);
-    return items;
-  } catch (error) {
-    return detailCache.items;
+  // One product at a time: `getDetails([a, b])` gives up on the whole list when
+  // Play does not know one of the ids, and that made both plans unusable. Asked
+  // separately, a single wrong id only takes its own plan down.
+  const items = [];
+  for (const sku of [SKU.monthly, SKU.yearly]) {
+    if (!sku) continue;
+    try {
+      const list = await service.getDetails([sku]);
+      if (Array.isArray(list)) items.push(...list);
+    } catch (error) {
+      /* ask for the other plan */
+    }
   }
+  if (items.length) detailCache = { at: Date.now(), items };
+  rememberPrices(items);
+  return items.length ? items : detailCache.items;
 }
 
 /** Read Play's own prices for both plans (warmed at launch, cached for the paywall). */
@@ -282,16 +306,19 @@ export async function buy(planId) {
 
   const service = await goods();
   if (!service) return failure('noservice', new Error('Digital Goods service is not available'));
-
-  const items = await details(service);
-  const item = items.find((entry) => foundSku(entry && entry.itemId) === sku);
-  if (!item) return failure('noproduct', new Error(`getDetails() returned no item for ${sku}`));
-
-  const total = priceRecord(item);
-  if (!total) return failure('noprice', new Error(`${sku} has no price from Play`));
   if (typeof PaymentRequest !== 'function') {
     return failure('nopaymentrequest', new Error('PaymentRequest is not available'));
   }
+
+  const items = await details(service);
+  const item = items.find((entry) => foundSku(entry && entry.itemId) === sku);
+
+  // Missing item details must not end the purchase: Play's sheet looks the
+  // product up itself, and the total below is only what the sheet is handed. The
+  // price printed on the plan card stays Play's own, and the sheet names the
+  // money it charges.
+  const total = (item && priceRecord(item)) || ownPrice(planId);
+  if (!total) return failure('noproduct', new Error(`getDetails() returned no item for ${sku}`));
 
   // A subscription offer (the launch offer, `bayyin-launch`) is only shown by
   // Play when its offer token is handed to the payment sheet. The Digital Goods
@@ -307,7 +334,7 @@ export async function buy(planId) {
       [{ supportedMethods: DIGITAL_GOODS, data }],
       {
         total: {
-          label: item.title || 'Bayyin Premium',
+          label: (item && item.title) || 'Bayyin Premium',
           amount: { currency: total.currency, value: total.value },
         },
       }
@@ -330,6 +357,11 @@ export async function buy(planId) {
     }
   } catch (error) {
     if (error && error.name === 'AbortError') return failure('cancelled', error);
+    // Chrome opens the Play sheet only while the tap that asked for it still
+    // counts. When a slow store round trip used that tap up, the sheet never
+    // opens and the error says nothing useful; say "tap again" instead, because
+    // the store is warm now and the next tap goes straight to the sheet.
+    if (error && error.name === 'NotAllowedError') return failure('gesture', error);
     return failure('show', error);
   }
 
@@ -404,6 +436,50 @@ function offerTokenOf(item) {
 /** A base plan id comes back as "bayyin_premium" or "bayyin_premium:monthly". */
 function foundSku(itemId) {
   return String(itemId || '').split(':')[0];
+}
+
+/**
+ * Warm the store before anything is tapped: the service and both products are
+ * asked for once at launch, so a tap on a plan goes straight to Play's sheet
+ * inside the same gesture (a round trip on the tap is what loses it).
+ */
+export async function warmUp() {
+  const service = await goods();
+  if (!service) return false;
+  const items = await details(service, true);
+  return items.length > 0;
+}
+
+/**
+ * What the store looks like from here, in one line, for a purchase that failed.
+ * It is printed under the error on the paywall, so a tester's screenshot names
+ * the cause: no Play build, no Digital Goods service, no products, no purchases.
+ */
+export async function diagnostics() {
+  const out = [];
+  out.push(isPlayBuild() ? 'play=1' : 'play=0');
+  let referrer = '';
+  try {
+    referrer = String(document.referrer || '');
+  } catch (error) {
+    referrer = '';
+  }
+  out.push(`ref=${referrer ? referrer.slice(0, 32) : '-'}`);
+  out.push(typeof window.getDigitalGoodsService === 'function' ? 'dg=1' : 'dg=0');
+  out.push(bridge() ? 'bridge=1' : 'bridge=0');
+  const service = await goods();
+  out.push(service ? 'svc=1' : 'svc=0');
+  if (service) {
+    const list = await purchases(service);
+    out.push(list.ok ? `own=${list.items.length}` : 'own=fail');
+    const items = await details(service, true);
+    out.push(
+      items.length
+        ? `items=${items.map((entry) => foundSku(entry && entry.itemId)).join(',')}`
+        : 'items=0'
+    );
+  }
+  return out.join(' ');
 }
 
 export function manage() {

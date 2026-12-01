@@ -28,12 +28,25 @@ export function isPlayBuild() {
   try {
     if (read(PLAY_FLAG, '0') === '1') return true;
     let play = false;
-    if (window.BayyinBilling) play = true;
-    else if (
-      typeof window.getDigitalGoodsService === 'function' &&
-      /^android-app:\/\//i.test(document.referrer || '')
-    ) {
+    if (window.BayyinBilling) {
       play = true;
+    } else if (typeof window.getDigitalGoodsService === 'function') {
+      // A TWA can start without the android-app referrer (for example after a
+      // deep link). The Play Digital Goods API is the reliable capability check;
+      // the payment sheet still validates that the purchase is allowed here.
+      play = true;
+    } else {
+      // An installed Play build always arrives with `android-app://<package>` as
+      // its referrer. Without this a build whose Chrome does not expose the
+      // Digital Goods API looked like a plain browser, and the paywall told the
+      // tester to subscribe "in the Play app" — where nothing can be bought.
+      let referrer = '';
+      try {
+        referrer = String(document.referrer || '');
+      } catch (error) {
+        referrer = '';
+      }
+      play = /^android-app:\/\//i.test(referrer);
     }
     if (play) write(PLAY_FLAG, '1');
     return play;

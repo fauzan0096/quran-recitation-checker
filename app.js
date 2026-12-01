@@ -51,10 +51,12 @@ import { mountPrayer } from './prayer.js';
 import {
   available as billingAvailable,
   buy as billingBuy,
+  diagnostics as billingDiagnostics,
   manage as billingManage,
   manageAvailable as billingManageAvailable,
   refreshPrices as billingRefreshPrices,
   restore as billingRestore,
+  warmUp as billingWarmUp,
 } from './billing.js';
 import { download as backupDownload, restore as backupRestore, share as backupShare } from './backup.js';
 import { mountBadges, checkBadges, celebrate } from './badges.js';
@@ -440,7 +442,11 @@ function watchForUpdate() {
  */
 function syncSubscription() {
   if (!billingAvailable()) return;
-  billingRestore()
+  // The service and both products are asked for once at launch, so the tap on a
+  // plan opens Play's sheet inside the tap itself (see billing.js → warmUp).
+  billingWarmUp()
+    .catch(() => false)
+    .then(() => billingRestore())
     .then(() => {
       // The card and the paywall follow whatever Play reported, including a
       // subscription that lapsed and a price Play has changed since.
@@ -4323,6 +4329,9 @@ function giftInfo(gift) {
 let askedStorePrices = false;
 // The words the browser used for the last purchase failure, shown on the paywall.
 let lastPurchaseError = '';
+// What the store answered, step by step (billing.js → diagnostics), printed
+// under the error so a tester's screenshot names the cause.
+let lastPurchaseTrace = '';
 
 /**
  * A purchase that did not finish: say what actually went wrong — Chrome's own
@@ -4331,11 +4340,32 @@ let lastPurchaseError = '';
 function purchaseFailure(result) {
   const name = result && result.name ? String(result.name) : '';
   const message = result && result.message ? String(result.message) : '';
-  lastPurchaseError = [name, message].filter(Boolean).join(': ');
-  if (!lastPurchaseError) lastPurchaseError = String((result && result.reason) || '');
-  toast(lastPurchaseError || t('premium.purchaseFailed'));
+  const detail = [name, message].filter(Boolean).join(': ') || String((result && result.reason) || '');
+
+  // A tap whose Play sheet did not open (Chrome's `NotAllowedError`): the store
+  // is warm now, so one more tap opens it — that is what the line says.
+  lastPurchaseError =
+    result && result.reason === 'gesture'
+      ? [t('premium.tapAgain'), detail].filter(Boolean).join(' — ')
+      : detail;
+
+  lastPurchaseTrace = '';
+  toast(
+    result && result.reason === 'gesture'
+      ? t('premium.tapAgain')
+      : detail || t('premium.purchaseFailed')
+  );
   renderPremium();
   renderPremiumCard();
+
+  billingDiagnostics()
+    .then((trace) => {
+      lastPurchaseTrace = String(trace || '');
+      if (lastPurchaseTrace && els.viewPremium && !els.viewPremium.hidden) renderPremium();
+    })
+    .catch(() => {
+      /* the error line alone is enough */
+    });
 }
 
 /** The paywall: region prices, the trial, the free limits and demo switches. */
@@ -4399,7 +4429,10 @@ function renderPremium() {
         if (offer.endsAt) text += ` ${t('premium.offerUntil', { date: offer.endsAt })}`;
         note.textContent = text;
       } else {
-        note.textContent = id === 'yearly' ? t('premium.yearlyNote') : t('premium.monthlyNote');
+        note.textContent =
+          id === 'yearly'
+            ? t('premium.yearlyNote', { price: price.label })
+            : t('premium.monthlyNote', { price: price.label });
       }
 
       if (id === 'yearly') {
@@ -4454,6 +4487,14 @@ function renderPremium() {
       errLine.className = 'hint';
       errLine.textContent = lastPurchaseError;
       root.appendChild(errLine);
+
+      // And what the store answered, step by step — billing.js → diagnostics.
+      if (lastPurchaseTrace) {
+        const traceLine = document.createElement('p');
+        traceLine.className = 'hint';
+        traceLine.textContent = lastPurchaseTrace;
+        root.appendChild(traceLine);
+      }
     }
 
     // Play asks that the renewal terms are on screen before anyone subscribes.

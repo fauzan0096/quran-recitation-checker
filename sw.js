@@ -8,7 +8,7 @@
 //    the background, so a new version arrives on the next launch.
 // CDN / network-only hosts (Quran audio, fonts) are left to the network.
 
-const CACHE = 'bayyin-v158';
+const CACHE = 'bayyin-v160';
 // The push Worker: the service worker tells it when the browser rotates this
 // phone's push subscription, so the daily reminder keeps coming.
 const PUSH_ENDPOINT = 'https://bayyin-push.anbiyawarsatul.workers.dev';
@@ -143,6 +143,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// ------------------------------------------------------------------ fetch
+/** Resolves after `ms`, so a slow network never holds the page. */
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -211,28 +217,30 @@ self.addEventListener('fetch', (event) => {
       // One entry per path: "?go=dua" and "?demo=1" must not make copies.
       const cacheKey = new Request(`${url.origin}${url.pathname}`);
 
-      // Code: serve from the cache at once (that is what makes the app open
-      // fast and work offline) and refresh it quietly in the background. A new
-      // deploy still reaches the phone: a new worker fills a new cache at
-      // install and reloads the page (see install.js / watchForUpdate).
+      // Code: the network first, so an installed app (the Play build included)
+      // never keeps running an old app.js, billing.js or premium.js after a
+      // deploy — a tester saw an old paywall for exactly this reason. The cache
+      // still answers when the phone is offline or the network is slow (2 s).
       if (!IMMUTABLE.test(url.pathname)) {
         const hit2 = await cache.match(cacheKey);
-        const refresh = fetch(request)
+        const network = fetch(request)
           .then((fresh) => {
             if (fresh && fresh.ok && fresh.type === 'basic') {
               cache.put(cacheKey, fresh.clone()).catch(() => {});
+              return fresh;
             }
-            return fresh;
+            return null;
           })
           .catch(() => null);
 
+        const fresh = await Promise.race([network, wait(2000)]);
+        if (fresh) return fresh;
         if (hit2) {
-          event.waitUntil(refresh);
+          event.waitUntil(network);
           return hit2;
         }
-
-        const fresh = await refresh;
-        if (fresh) return fresh;
+        const late = await network;
+        if (late) return late;
         return Response.error();
       }
 
