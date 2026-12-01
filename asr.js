@@ -356,11 +356,14 @@ export async function transcribe(instance, audioFloat32, options = {}) {
   }
 
   // The model loaded into the worker: hand it the samples and wait. The page
-  // stays responsive while Whisper decodes.
+  // stays responsive while Whisper decodes. A long passage (a whole surah) is
+  // many 30-second chunks, so the wait follows the length of the sound instead
+  // of failing after a fixed three minutes.
+  const waitMs = Math.max(180000, Number(options.timeoutMs) || 0);
   if (instance && instance.worker) {
     const copy = new Float32Array(audio);
     try {
-      const text = await askWorker({ type: 'transcribe', audio: copy, args }, 180000, null, [
+      const text = await askWorker({ type: 'transcribe', audio: copy, args }, waitMs, null, [
         copy.buffer,
       ]);
       return collapseRunaways(String(text || ''));
@@ -378,7 +381,7 @@ export async function transcribe(instance, audioFloat32, options = {}) {
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
       () => reject(new Error('Transcribe 3 minute me mukammal nahi hua — dobara koshish karein.')),
-      180000
+      waitMs
     );
   });
   try {

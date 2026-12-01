@@ -975,12 +975,17 @@ function startQueue(list) {
     queue.index += 1;
 
     // The reciter may already be on the next page: turn to it first, so the aya
-    // is on screen before the sound starts.
-    await ensurePageFor(s, a);
+    // is on screen before the sound starts. A page that cannot be turned (offline,
+    // a slow answer) must never end the recitation — every aya is still streamed.
+    try {
+      await ensurePageFor(s, a);
+    } catch (error) {
+      /* the sound goes on, the page catches up later */
+    }
     if (qariQueue !== queue) return;
 
     paintPlaying(s, a);
-    playQari(s, a, {
+    const started = playQari(s, a, {
       onEnd: next,
       onError: next,
       onTime: paintPlayingTime,
@@ -995,6 +1000,8 @@ function startQueue(list) {
         next();
       },
     });
+    // No audio element on this phone: walk on instead of stopping silently.
+    if (!started) window.setTimeout(next, 50);
   };
 
   next();
@@ -3286,7 +3293,11 @@ async function toggleRecording(id, keys) {
   updateRecordButtons();
 
   try {
-    state.recorder = await startRecording({ maxSeconds: 180 });
+    // A whole surah is much longer than one aya: the time the recording may run
+    // follows how many ayaat are being recited, so a long passage is not cut off
+    // after three minutes in the middle of a surah.
+    const seconds = Math.min(600, Math.max(180, 90 + keys.length * 15));
+    state.recorder = await startRecording({ maxSeconds: seconds });
     state.recordingStarted = Date.now();
     setStatus(id, t('status.recording'));
     startTimer(id);
@@ -3417,6 +3428,9 @@ async function checkTarget(id, keys, blob) {
       text = await transcribe(state.model, audio, {
         fast: !accurate,
         prompt: verses.map((verse) => verse.ayaText || verse.text).join(' '),
+        // A whole surah is many chunks; a slow phone needs more than a fixed
+        // three minutes to decode it, and the check must not give up on it.
+        timeoutMs: Math.max(180000, seconds * 5000),
       });
     } catch (error) {
       // A model whose worker died must be loaded again, not reused.
@@ -3602,7 +3616,8 @@ function keepStorage() {
  * - Already on this phone: it is loaded again soon (weights come from the
  *   browser cache), so Record answers at once.
  * - Not on the phone yet: it is downloaded later — never on save-data, never on
- *   2G/3G, and never on a mobile (cellular) connection on the first run.
+ *   2G/3G, and a first download on mobile data is asked about first; on Wi-Fi
+ *   (or a good 4G/5G) it starts on its own, so the first Record is not the wait.
  */
 function autoLoadModel() {
   let ready = '';
@@ -3643,9 +3658,10 @@ function canDownloadModel() {
       if (connection.saveData) return false;
       const type = String(connection.effectiveType || '');
       if (['slow-2g', '2g', '3g'].includes(type)) return false;
-      // A first download on mobile data is the person's money: wait for Wi-Fi or
-      // for them to press Record themselves.
-      if (String(connection.type || '') === 'cellular') return false;
+      // A 4G/5G phone may fetch the model at launch too: otherwise the first
+      // Record waits for that same download, and on a slow phone every aya then
+      // feels like a minute while it finishes. Save-data and 3G still wait for
+      // Wi-Fi, and the person is asked before a first download on mobile data.
     }
   } catch (error) {
     return false;
