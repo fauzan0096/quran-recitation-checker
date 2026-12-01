@@ -2653,7 +2653,10 @@ function fitMadaniLines(text) {
   // of the frame and no line is cut off at the bottom.
   if (!document.body.classList.contains('is-mushaf-full')) {
     let guard = 0;
-    while (text.scrollHeight > room + 1 && finalSize > 12 && guard < 8) {
+    // The reader's frame is much shorter than the full page: shrink until the
+    // fifteen lines fit inside it. More steps than before, so a full-size page
+    // that is opened small really ends up fitting instead of being cut off.
+    while (text.scrollHeight > room + 1 && finalSize > 12 && guard < 24) {
       finalSize = Math.max(12, Math.floor(finalSize * 0.92 * 10) / 10);
       text.style.fontSize = `${finalSize}px`;
       guard += 1;

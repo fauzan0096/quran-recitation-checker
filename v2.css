@@ -1809,13 +1809,22 @@ body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page.is-tall .page-te
   -webkit-overflow-scrolling: touch;
 }
 
+/* The safha inside the reader (not the full-screen page) is shorter than the
+   screen, and the frame also holds the strip, the status and the bar. The frame is
+   a column and the text takes the height that is really left, so the fit measures
+   the room the ayaat have — before this the text was measured against the whole
+   frame and the last ayaat were cut off by its edge. */
 body[data-mode='page'] #view-reader .mushaf-page {
   height: max(300px, calc(100svh - 285px));
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 body[data-mode='page'] #view-reader .page-text {
-  max-height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
   overflow: hidden;
 }
 
@@ -2188,6 +2197,15 @@ body[data-theme='dark'] .mpage-no { color: var(--green-dark); }
   text-align-last: justify;
 }
 .page-text.is-lines .mline-in.is-end { text-align-last: center; }
+
+/* In the reader (not the full-screen page) every line keeps its own height, so
+   the fit can measure the ayaat; the full page keeps the fifteen equal rows of a
+   printed safha. A page that still does not fit scrolls instead of being cut. */
+body[data-mode='page']:not(.is-mushaf-full) #view-reader .page-text.is-lines .mline,
+body[data-mode='page']:not(.is-mushaf-full) #view-reader .page-text.is-lines .msurah,
+body[data-mode='page']:not(.is-mushaf-full) #view-reader .page-text.is-lines .mbasmala {
+  flex: 0 0 auto;
+}
 
 /* A hairline under every line, like a printed safha. Drawn with a shadow, not a
    border, so it takes no height and the fit measurement stays exact. */
