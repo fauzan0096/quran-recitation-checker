@@ -20,7 +20,6 @@ import {
   ayaCount,
   getAyaText,
   getVerses,
-  splitBasmala,
   INDOPAK_BASMALA,
 } from './quran.js';
 import { loadPages, juzAyahs, juzOfAya } from './quran-pages.js';
@@ -30,7 +29,7 @@ import {
   madaniPageLines,
   madaniPageOf,
 } from './madani-layout.js';
-import { indopakPage, indopakPageLines, evenLines, INDOPAK_PAGES } from './indopak.js';
+import { indopakPageData, evenLines, INDOPAK_PAGES } from './indopak.js';
 import { alignWords, WORD_STATUS } from './align.js';
 import { tajweedHints } from './tajweed.js';
 import { normalizeArabic } from './normalize.js';
@@ -1868,17 +1867,17 @@ async function showList() {
     if (state.mode === 'page') {
       if (state.mushaf === 'indopak') {
         setGlobalStatus(t('status.indopak', { page: state.page }));
-        const list = await indopakPage(state.page);
-        const printed = await indopakPageLines(state.page);
-        state.verses = list.map((entry) => verseFromText(entry.surah, entry.aya, entry.text));
-        // An IndoPak page is printed in 15 lines, like a hafizi mus'haf. The
-        // printed line breaks are worth using only when they account for exactly
-        // the words this page shows (they count the basmala of a surah, which is
-        // drawn on its own line here); otherwise the page is cut into 15 even
-        // lines, so it is never left as one flow of text.
+        const data = await indopakPageData(state.page);
+        state.verses = data.verses.map((entry) =>
+          verseFromWords(entry.surah, entry.aya, entry.words)
+        );
+        // The printed lines come with the page itself (15 to a safha, like a
+        // hafizi mus'haf), so every lafz sits on the line the print has it on.
+        // A page never opened while online has no line numbers: it is cut into
+        // 15 even lines instead, so it is never left as one flow of text.
         const words = state.verses.reduce((n, verse) => n + verse.words.length, 0);
-        const printedTotal = Array.isArray(printed) ? printed.reduce((a, b) => a + b, 0) : -1;
-        state.indopakLens = printedTotal === words ? printed : evenLines(words, 15);
+        const printedTotal = data.lens.reduce((a, b) => a + b, 0);
+        state.indopakLens = printedTotal === words ? data.lens : evenLines(words, 15);
         // Remember which page each aya came from: the qari can then turn the
         // page straight to it instead of guessing.
         state.verses.forEach((verse) => indopakPageOf.set(keyOf(verse.surah, verse.aya), state.page));
@@ -1913,19 +1912,26 @@ async function showList() {
   persistSelection();
 }
 
-function verseFromText(surah, aya, text) {
-  // IndoPak pages don't carry the basmala inside aya 1, so it is supplied.
-  const split = splitBasmala(surah, aya, text, INDOPAK_BASMALA);
+/**
+ * An aya of a printed page, word for word, exactly as that page has it: nothing
+ * is re-split, so a word can never drift onto another line. The IndoPak page
+ * carries no basmala of a surah as words, so it is supplied for aya 1 and drawn
+ * on its own line, as the print does.
+ */
+function verseFromWords(surah, aya, words) {
+  const list = (Array.isArray(words) ? words : []).filter((word) => String(word || '').trim());
+  const basmala = surah !== 1 && surah !== 9 && aya === 1 ? INDOPAK_BASMALA : null;
+  const text = list.join(' ');
   return {
     surah,
     aya,
     text,
-    ayaText: split.ayaText,
-    basmala: split.basmala,
-    words: split.words,
-    prefixWords: split.prefixWords,
-    optional: split.words.map(() => false),
-    hasBasmala: Boolean(split.basmala),
+    ayaText: text,
+    basmala,
+    words: list,
+    prefixWords: basmala ? basmala.split(/\s+/).filter(Boolean) : [],
+    optional: list.map(() => false),
+    hasBasmala: Boolean(basmala),
   };
 }
 

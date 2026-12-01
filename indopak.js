@@ -1,16 +1,23 @@
 // © 2026 F A FS — Bayyin (بيّن). All rights reserved. Copying, redistribution
 // or modification without written permission is not permitted (see LICENSE).
 
-// IndoPak mushaf text (Quran.com "Indopak 15 lines", 610 pages) fetched page by
-// page and cached in memory + localStorage. The Madani mushaf stays fully
-// offline with the bundled Uthmani text; IndoPak pages need the page itself
-// once, then they are served from the cache.
+// IndoPak mushaf (Quran.com "Indopak 15 lines", 610 pages).
+//
+// One request per page brings the page's words *and* the printed line each word
+// sits on (`line_number` of mushaf 6), so a lafz stays on the same line here as
+// in the printed mus'haf — nothing is moved forward or back. The page is cached,
+// so it opens again with no network at all.
+//
+// The aya number at the end of an aya is not text: the app draws it itself, so
+// only `char_type_name: "word"` entries are taken.
 
-const API = 'https://api.quran.com/api/v4/quran/verses/indopak';
+const API = 'https://api.quran.com/api/v4/verses/by_page';
 export const INDOPAK_PAGES = 610;
 
+// v2: a page now holds its words and its printed lines together. A v1 entry
+// (plain text only) is left in localStorage unused.
+const LS_KEY = 'tc.indopak2.';
 const cache = new Map();
-const LS_KEY = 'tc.indopak.';
 
 function readCache(page) {
   if (cache.has(page)) return cache.get(page);
@@ -27,10 +34,10 @@ function readCache(page) {
   return null;
 }
 
-function writeCache(page, verses) {
-  cache.set(page, verses);
+function writeCache(page, data) {
+  cache.set(page, data);
   try {
-    localStorage.setItem(LS_KEY + page, JSON.stringify(verses));
+    localStorage.setItem(LS_KEY + page, JSON.stringify(data));
   } catch (error) {
     // Quota is not fatal: the page still works for this session.
     console.warn('indopak cache write failed', error);
@@ -38,72 +45,65 @@ function writeCache(page, verses) {
 }
 
 /**
- * @returns {Promise<Array<{surah:number, aya:number, text:string}>>}
+ * One page of the printed IndoPak mus'haf.
+ *
+ * @returns {Promise<{verses: Array<{surah: number, aya: number, words: string[]}>,
+ *   lens: number[]}>} the ayaat in order, and how many words each printed line
+ *   carries, top to bottom. The two always agree: both come from one answer.
  */
-export async function indopakPage(page) {
+export async function indopakPageData(page) {
   const cached = readCache(page);
   if (cached) return cached;
 
-  const response = await fetch(`${API}?page_number=${page}`, { cache: 'no-store' });
+  const url = `${API}/${page}?mushaf=6&words=true&word_fields=text_indopak,line_number,char_type_name&per_page=50`;
+  const response = await fetch(url, { cache: 'no-store' });
   if (!response.ok) throw new Error(`IndoPak text load nahi hui (HTTP ${response.status})`);
-  const data = await response.json();
-  const verses = (data.verses || []).map((verse) => {
-    const [surah, aya] = String(verse.verse_key).split(':').map(Number);
-    return { surah, aya, text: String(verse.text_indopak || '') };
-  });
-  if (!verses.length) throw new Error('Is IndoPak page ka text nahi mila.');
-  writeCache(page, verses);
-  return verses;
+  const parsed = pageFromApi(await response.json());
+  if (!parsed || !parsed.verses.length) throw new Error('Is IndoPak page ka text nahi mila.');
+  writeCache(page, parsed);
+  return parsed;
 }
 
-// ---------------------------------------------------------------- 15 lines
+/** Pure: a `by_page` answer -> the page's words and its printed lines. */
+export function pageFromApi(data) {
+  const verses = [];
+  const counts = new Map();
 
-const LINES_API = 'https://api.quran.com/api/v4/verses/by_page';
-const LINES_KEY = 'tc.indopakLens.';
-const linesCache = new Map();
+  for (const verse of (data && data.verses) || []) {
+    const [surah, aya] = String(verse.verse_key || '').split(':').map(Number);
+    if (!surah || !aya) continue;
+    const words = [];
+    for (const word of verse.words || []) {
+      // The aya-end marker (the number itself) is drawn by the app, not read
+      // as a word of the aya.
+      if (word.char_type_name && word.char_type_name !== 'word') continue;
+      const text = String(word.text_indopak || word.text || '').trim();
+      if (!text) continue;
+      words.push(text);
+      const line = Number(word.line_number);
+      if (Number.isInteger(line) && line > 0) counts.set(line, (counts.get(line) || 0) + 1);
+    }
+    if (words.length) verses.push({ surah, aya, words });
+  }
 
-/**
- * Words per printed line of one IndoPak page (top to bottom), from the
- * `line_number` of every word on Quran.com's 15-line IndoPak mus'haf (id 6).
- * Returns null when it cannot be had (offline, or the answer has no line
- * numbers): the page then simply stays flowing text, never wrong text.
- */
-export async function indopakPageLines(page) {
-  if (linesCache.has(page)) return linesCache.get(page);
-  try {
-    const raw = localStorage.getItem(LINES_KEY + page);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      linesCache.set(page, parsed);
-      return parsed;
-    }
-  } catch (error) {
-    console.warn('indopak lines cache read failed', error);
-  }
-  try {
-    const url = `${LINES_API}/${page}?mushaf=6&words=true&word_fields=line_number&per_page=50`;
-    const response = await fetch(url, { cache: 'no-store' });
-    if (!response.ok) return null;
-    const lens = linesFromApi(await response.json());
-    if (!lens) return null;
-    linesCache.set(page, lens);
-    try {
-      localStorage.setItem(LINES_KEY + page, JSON.stringify(lens));
-    } catch (error) {
-      console.warn('indopak lines cache write failed', error);
-    }
-    return lens;
-  } catch (error) {
-    return null;
-  }
+  if (!verses.length) return null;
+
+  // A printed line with no word in it is the surah's banner and its basmala;
+  // the app draws those two rows itself, in the same place, before the words of
+  // that surah — so they are left out of the counts rather than made empty.
+  const lens = Array.from(counts.keys())
+    .sort((a, b) => a - b)
+    .map((line) => counts.get(line));
+
+  return { verses, lens };
 }
 
 /**
  * The same page cut into `count` lines of nearly equal words, in order.
  *
- * Used when the printed line breaks cannot be had (offline) or do not add up to
- * the words on the page: a hafizi mus'haf is 15 lines, and a page of flowing
- * text is not that. The counts always add up to `total`, so not one word is lost.
+ * Used only when the printed lines cannot be had (a page never opened while
+ * online): a hafizi mus'haf is 15 lines, and a page of flowing text is not
+ * that. The counts always add up to `total`, so not one word is lost.
  */
 export function evenLines(total, count = 15) {
   const words = Math.max(0, Math.floor(Number(total) || 0));
@@ -115,23 +115,4 @@ export function evenLines(total, count = 15) {
   const out = [];
   for (let i = 0; i < lines; i += 1) out.push(base + (i < extra ? 1 : 0));
   return out;
-}
-
-/** Pure: Quran.com `by_page` answer -> words per line, or null if unusable. */
-export function linesFromApi(data) {
-  const counts = new Map();
-  let total = 0;
-  for (const verse of (data && data.verses) || []) {
-    for (const word of verse.words || []) {
-      if (word.char_type_name && word.char_type_name !== 'word') continue; // aya-end marker
-      const line = Number(word.line_number);
-      if (!Number.isInteger(line) || line < 1) return null;
-      counts.set(line, (counts.get(line) || 0) + 1);
-      total += 1;
-    }
-  }
-  if (!total) return null;
-  return Array.from(counts.keys())
-    .sort((a, b) => a - b)
-    .map((line) => counts.get(line));
 }
