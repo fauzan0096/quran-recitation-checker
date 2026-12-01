@@ -9,6 +9,8 @@ import { addStrings } from './i18n.js';
 addStrings('roman', {
   'mpage.search': 'Talash',
   'mpage.qari': 'Qari',
+  'mpage.shrink': 'Chhota',
+  'mpage.expand': 'Bara',
   'mpage.close': 'Band karein',
   'mpage.surah': 'Surah',
   'mpage.aya': 'Ayat',
@@ -257,6 +259,8 @@ addStrings('roman', {
 addStrings('ur', {
   'mpage.search': 'تلاش',
   'mpage.qari': 'قاری',
+  'mpage.shrink': 'چھوٹا',
+  'mpage.expand': 'بڑا',
   'mpage.close': 'بند کریں',
   'mpage.surah': 'سورہ',
   'mpage.aya': 'آیت',
@@ -504,6 +508,8 @@ addStrings('ur', {
 addStrings('en', {
   'mpage.search': 'Search',
   'mpage.qari': 'Qari',
+  'mpage.shrink': 'Small',
+  'mpage.expand': 'Full',
   'mpage.close': 'Close',
   'mpage.surah': 'Surah',
   'mpage.aya': 'Aya',

@@ -1203,6 +1203,14 @@ function mushafBar(page) {
   button('search', `🔍 ${t('mpage.search')}`);
   button('qari', `🎙 ${t('mpage.qari')}`);
 
+  // The size of the safha sits in this same bar, in words. The floating ✕ of the
+  // old page read as "close" — a cross never says "make the page small".
+  const sizeBtn = document.createElement('button');
+  sizeBtn.type = 'button';
+  sizeBtn.className = 'mpage-btn mpage-size';
+  sizeBtn.addEventListener('click', () => toggleMushafFull(page));
+  bar.appendChild(sizeBtn);
+
   const pageBtn = document.createElement('button');
   pageBtn.type = 'button';
   pageBtn.className = 'mpage-btn mpage-num';
@@ -1211,7 +1219,6 @@ function mushafBar(page) {
   pageBtn.addEventListener('click', () => toggleMushafPanel(page, 'search'));
   bar.appendChild(pageBtn);
 
-  // The floating ☰ / ✕ button of the page already closes and opens the full page.
   paintMushafBar(bar);
   return bar;
 }
@@ -1222,6 +1229,14 @@ function paintMushafBar(bar) {
   const qari = bar.querySelector('[data-panel="qari"]');
   if (search) search.classList.toggle('is-on', state.mushafPanel === 'search');
   if (qari) qari.classList.toggle('is-on', Boolean(qariQueue) || state.mushafPanel === 'qari');
+
+  // The size button says what the next tap does: small safha or full page.
+  const size = bar.querySelector('.mpage-size');
+  if (size) {
+    const label = state.mushafFull !== false ? t('mpage.shrink') : t('mpage.expand');
+    size.textContent = label;
+    size.title = label;
+  }
 }
 
 function toggleMushafPanel(page, id) {
@@ -2252,21 +2267,11 @@ function renderMushafPage() {
 
   page.appendChild(actions);
 
-  // The bar along the bottom of the full-screen page: talash (surah / safha /
-  // juz / lafz) and every qari option. It floats over the page, so opening it
-  // never makes the safha smaller.
+  // The bar along the bottom of the page: talash (surah / safha / juz / lafz),
+  // the qari, the size of the safha and the page number. It floats over the page,
+  // so opening it never makes the safha smaller.
   page.appendChild(mushafBar(page));
   if (state.mushafPanel) page.appendChild(mushafPanelEl(page, state.mushafPanel));
-
-  // One small floating button: ☰ brings the app's bars back, ✕ returns to the
-  // full page. Tapping the text itself only selects an aya.
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'mushaf-toggle';
-  toggle.setAttribute('aria-label', t('tab.mushaf'));
-  toggle.addEventListener('click', () => toggleMushafFull(page));
-  page.appendChild(toggle);
-  paintMushafToggle(toggle);
 
   if (state.turn) page.classList.add(state.turn === 'fwd' ? 'turn-fwd' : 'turn-back');
   state.turn = '';
@@ -2468,18 +2473,11 @@ function renderMadaniLines(text, page, lens) {
 }
 
 
-/** The floating button shows what it will do on the next tap. */
-function paintMushafToggle(button) {
-  if (!button) return;
-  button.textContent = state.mushafFull !== false ? '✕' : '☰';
-  button.setAttribute('aria-label', t('tab.mushaf'));
-}
-
+/** The size of the safha: one full page, or the app's bars back around it. */
 function toggleMushafFull(page) {
   state.mushafFull = state.mushafFull === false;
   document.body.classList.toggle('is-mushaf-full', state.mushafFull && state.mode === 'page');
-  const button = page ? page.querySelector('.mushaf-toggle') : null;
-  paintMushafToggle(button);
+  paintMushafBar(page ? page.querySelector('.mpage-bar') : null);
   // The frame changes size the moment the class is toggled; fitting inside a
   // single animation frame measured the old height and left the page with an
   // oversized font that got clipped (paper with no ayaat). Fit again after the
@@ -3879,7 +3877,7 @@ function handleBack(event) {
     document.body.classList.remove('is-mushaf-full');
     const page = els.ayaList ? els.ayaList.querySelector('.mushaf-page') : null;
     if (page) {
-      paintMushafToggle(page.querySelector('.mushaf-toggle'));
+      paintMushafBar(page.querySelector('.mpage-bar'));
       refitMushafSoon();
     }
     // Put an entry back, so this press only closed the page.

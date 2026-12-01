@@ -2683,11 +2683,17 @@ body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .page-text {
   font-family: 'Amiri Quran', var(--arabic);
   font-size: 15px;
 }
+/* The size of the safha: as wide as its own word needs, so the three word
+   buttons around it keep the rest of the bar. */
+.mpage-btn.mpage-size {
+  flex: 0 0 auto;
+  min-width: 0;
+}
 
 body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page .mpage-bar {
   position: absolute;
   left: 10px;
-  right: 60px;
+  right: 10px;
   bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 6;
   padding: 6px;
