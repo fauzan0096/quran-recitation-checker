@@ -1167,9 +1167,12 @@ function armMushafBar(delay = BAR_HIDE_MS) {
   // A panel is opened from the bar and sits over the page: the bar stays under
   // it, so the panel can always be closed again.
   if (state.mushafPanel) return;
+  // A running recording needs its Stop button on screen.
+  if (state.recording || state.busyId) return;
   barHideTimer = window.setTimeout(() => {
     barHideTimer = null;
     if (state.mushafPanel) return;
+    if (state.recording || state.busyId) return;
     const live = mushafScope();
     if (live && !live.classList.contains('is-bar-hidden')) live.classList.add('is-bar-hidden');
   }, Math.max(600, Number(delay) || BAR_HIDE_MS));
@@ -1353,6 +1356,12 @@ function renderMushafBar(page) {
   const target = page && page.isConnected ? page : mushafScope();
   if (!target) return;
 
+  // A recording of the selected aya keeps its own tab open, so the Stop button
+  // is always on screen while it runs.
+  if (state.recording && String(state.recording.id || '').startsWith('sel-')) {
+    state.mushafPanel = 'aya';
+  }
+
   // One bar and one panel, never two: anything left over is dropped first, so
   // they can never come one behind the other.
   target.querySelectorAll('.mpage-bar').forEach((node) => node.remove());
@@ -1376,13 +1385,16 @@ function mushafPanelEl(page, id) {
   head.className = 'mpage-head';
 
   // Both are tabs of this single panel, so choosing the other never opens a
-  // second panel behind this one.
+  // second panel behind this one. A selected aya adds its own tab, with the
+  // Record button that used to sit in a bar of its own.
   const tabs = document.createElement('div');
   tabs.className = 'mpage-tabs';
-  for (const [tabId, label] of [
+  const choices = [
     ['search', t('mpage.search')],
     ['qari', t('mpage.qari')],
-  ]) {
+  ];
+  if (state.selectedKey) choices.push(['aya', t('mpage.aya')]);
+  for (const [tabId, label] of choices) {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'mpage-tab';
@@ -1413,6 +1425,7 @@ function mushafPanelEl(page, id) {
   const qari = qariPanelBody(page);
   qari.dataset.tab = 'qari';
   panel.append(search, qari);
+  if (state.selectedKey) panel.append(selectionPanelBody());
 
   paintMushafPanel(panel);
   return panel;
@@ -1733,8 +1746,8 @@ function qariPanelBody(page) {
 function paintMushafPanel(panel) {
   if (!panel) return;
 
-  // One panel with two tabs: only the chosen one is on screen.
-  const tab = state.mushafPanel === 'qari' ? 'qari' : 'search';
+  // One panel with three possible tabs: only the chosen one is on screen.
+  const tab = ['qari', 'aya'].includes(state.mushafPanel) ? state.mushafPanel : 'search';
   for (const button of panel.querySelectorAll('.mpage-tab')) {
     button.classList.toggle('is-on', button.dataset.tab === tab);
   }
@@ -2265,18 +2278,19 @@ function renderResume() {
 
 // ------------------------------------------------------------- mushaf page
 
-/** The bar under the page for the selected aya (null when nothing is selected). */
-function mushafSelectionBar() {
-  if (!state.selectedKey) return null;
+/** The selected aya's own options — a tab of the one panel, not a second bar. */
+function selectionPanelBody() {
+  const body = document.createElement('div');
+  body.className = 'mpage-body';
+  body.dataset.tab = 'aya';
+  if (!state.selectedKey) return body;
   const selected = verseOf(state.selectedKey);
-  if (!selected) return null;
-
-  const bar = document.createElement('div');
-  bar.className = 'selection-bar';
+  if (!selected) return body;
+  const key = state.selectedKey;
 
   const label = document.createElement('span');
   label.className = 'selection-label';
-  label.textContent = t('selection.aya', { ref: state.selectedKey });
+  label.textContent = t('selection.aya', { ref: key });
 
   const share = document.createElement('button');
   share.type = 'button';
@@ -2290,32 +2304,37 @@ function mushafSelectionBar() {
   clear.textContent = t('cancel');
   clear.addEventListener('click', () => {
     state.selectedKey = null;
+    state.mushafPanel = '';
     renderList();
   });
 
   const record = document.createElement('button');
   record.type = 'button';
   record.className = 'btn primary small';
-  record.dataset.recId = `sel-${state.selectedKey}`;
+  record.dataset.recId = `sel-${key}`;
   record.dataset.label = t('record.aya');
   record.textContent = t('record.aya');
-  const key = state.selectedKey;
   record.addEventListener('click', () => toggleRecording(`sel-${key}`, [key]));
 
   const status = document.createElement('span');
   status.className = 'aya-status';
   status.dataset.role = 'status';
 
-  bar.append(label, record, starButton(key), hearButton(key));
+  // The buttons sit in one wrapping row, as they did in the old bar.
+  const row = document.createElement('div');
+  row.className = 'mpage-row';
+  row.append(record, starButton(key), hearButton(key));
   const mine = myAudioButton(key);
-  if (mine) bar.appendChild(mine);
-  bar.append(markChip(key), share, clear, status);
-  return bar;
+  if (mine) row.appendChild(mine);
+  row.append(markChip(key), share, clear);
+
+  body.append(label, row, status);
+  return body;
 }
 
 /**
- * A tap on an aya only repaints the selection — the whole page is not thrown
- * away and re-fitted, which is what made tapping feel slow on a long page.
+ * A tap on an aya selects it and opens its options as a tab of the one panel.
+ * Nothing else on the page is thrown away, so tapping stays quick.
  */
 function selectAya(page, key) {
   state.selectedKey = state.selectedKey === key ? null : key;
@@ -2331,11 +2350,10 @@ function selectAya(page, key) {
     }
   }
 
-  const old = page.querySelector('.selection-bar');
-  const next = mushafSelectionBar();
-  if (old && next) old.replaceWith(next);
-  else if (old) old.remove();
-  else if (next) page.insertBefore(next, page.firstChild);
+  // The aya's options live in the same panel as talash and qari: tapping an aya
+  // opens it, tapping it again closes it.
+  state.mushafPanel = state.selectedKey ? 'aya' : '';
+  renderMushafBar(page);
 
   window.requestAnimationFrame(() => fitMushafPage(page));
 }
@@ -2347,9 +2365,6 @@ function renderMushafPage() {
   page.id = 'mushaf-page';
   page.dir = 'rtl';
   page.classList.add(state.mushaf === 'indopak' ? 'mf-indopak' : 'mf-madani');
-
-  const bar = mushafSelectionBar();
-  if (bar) page.appendChild(bar);
 
   const text = document.createElement('div');
   text.className = 'page-text';
@@ -3299,7 +3314,7 @@ function toArabicDigits(value) {
 
 function statusElementFor(id) {
   if (id.startsWith('sel-')) {
-    return document.querySelector('#mushaf-page .selection-bar [data-role="status"]');
+    return document.querySelector('#mushaf-page .mpage-panel [data-role="status"]');
   }
   if (id === 'page') {
     return document.querySelector('#mushaf-page .page-actions [data-role="status"]');
