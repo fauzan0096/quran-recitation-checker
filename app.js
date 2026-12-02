@@ -1359,6 +1359,8 @@ function renderMushafBar(page) {
   // A recording of the selected aya keeps its own tab open, so the Stop button
   // is always on screen while it runs.
   if (state.recording && String(state.recording.id || '').startsWith('sel-')) {
+    const key = String(state.recording.id).slice(4);
+    if (key) state.selectedKey = key;
     state.mushafPanel = 'aya';
   }
 
@@ -1746,8 +1748,14 @@ function qariPanelBody(page) {
 function paintMushafPanel(panel) {
   if (!panel) return;
 
-  // One panel with three possible tabs: only the chosen one is on screen.
-  const tab = ['qari', 'aya'].includes(state.mushafPanel) ? state.mushafPanel : 'search';
+  // One panel with three possible tabs: only the chosen one is on screen. The
+  // aya's tab only exists while an aya is selected.
+  const tab =
+    state.mushafPanel === 'qari'
+      ? 'qari'
+      : state.mushafPanel === 'aya' && state.selectedKey
+        ? 'aya'
+        : 'search';
   for (const button of panel.querySelectorAll('.mpage-tab')) {
     button.classList.toggle('is-on', button.dataset.tab === tab);
   }
@@ -2019,6 +2027,8 @@ async function showList() {
   if (!isLoaded()) return;
   state.visible = CHUNK;
   state.selectedKey = null;
+  // The aya's tab belongs to that aya: a new page closes it.
+  if (state.mushafPanel === 'aya') state.mushafPanel = '';
   state.pageAlignment = null;
   els.rangeError.hidden = true;
   state.page = clamp(state.page, 1, pageMax());
