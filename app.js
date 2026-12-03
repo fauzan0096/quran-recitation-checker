@@ -30,6 +30,7 @@ import {
   madaniPageOf,
 } from './madani-layout.js';
 import { indopakPageData, evenLines, INDOPAK_PAGES } from './indopak.js';
+import { pageSvg } from './mushaf-image.js';
 import { alignWords, WORD_STATUS } from './align.js';
 import { tajweedHints } from './tajweed.js';
 import { normalizeArabic } from './normalize.js';
@@ -153,6 +154,7 @@ const state = {
   mode: 'surah', // surah | page | search
   mushaf: 'madani', // madani | indopak
   mushafFull: true, // the mushaf tab opens as one full page, like a printed mus'haf
+  mushafImage: true, // the mushaf tab is a picture of the printed safha
   surah: 1,
   page: 1,
   indopakLens: null, // words per printed line of the IndoPak page, when known
@@ -2419,6 +2421,44 @@ function selectAya(page, key) {
 }
 
 
+/** The safha as one picture (an SVG), with the bar and its panel under it. */
+function renderMushafSheet(page) {
+  page.classList.add('is-sheet');
+
+  const sheet = document.createElement('div');
+  sheet.className = 'mushaf-sheet';
+  sheet.dir = 'rtl';
+  try {
+    sheet.innerHTML = pageSvg({
+      mushaf: state.mushaf,
+      number: state.page,
+      verses: state.verses,
+      lens: state.mushafLens,
+    });
+  } catch (error) {
+    // An empty picture must never leave a blank screen: the bar stays, and the
+    // page can be opened again.
+    sheet.textContent = '';
+  }
+  page.appendChild(sheet);
+
+  page.appendChild(mushafBar(page));
+  if (state.mushafPanel) page.appendChild(mushafPanelEl(page, state.mushafPanel));
+
+  // A tap on the picture brings the bar back (it slides away by itself).
+  page.addEventListener('pointerdown', (event) => {
+    const target = event.target;
+    if (target && target.closest && target.closest('.mpage-bar, .mpage-panel')) return;
+    armMushafBar();
+  });
+
+  if (state.turn) page.classList.add(state.turn === 'fwd' ? 'turn-fwd' : 'turn-back');
+  state.turn = '';
+  els.ayaList.appendChild(page);
+  armMushafBar();
+  attachPageSwipe(page);
+}
+
 function renderMushafPage() {
   const page = document.createElement('div');
   page.className = 'mushaf-page';
@@ -2431,10 +2471,18 @@ function renderMushafPage() {
   text.lang = 'ar';
   text.dir = 'rtl';
 
-  // The lines of the safha: the print's own fifteen, or the count chosen with
-  // A− / A+ in the bar. Only when even those lines do not add up is the page
-  // left as one flow of text.
+  // The lines of the safha: the print's own fifteen (or the lines of an even cut
+  // when a page never opened online has no printed lines).
   state.mushafLens = linesForPage();
+
+  // The mushaf tab is a PICTURE of the printed safha: one SVG drawn at the
+  // print's own width, so no line re-flows, nothing slides under the frame and
+  // the phone's pinch-zoom enlarges it like a printed page.
+  if (state.mushafImage !== false) {
+    renderMushafSheet(page);
+    return;
+  }
+
   const asLines = renderMadaniLines(text, page, state.mushafLens);
   if (!asLines) {
     text.classList.remove('is-lines');

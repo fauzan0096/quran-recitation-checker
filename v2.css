@@ -3153,3 +3153,45 @@ select.mpage-in {
 .mf-indopak .page-text.is-lines .mline-in {
   font-family: 'FQIndoPak', 'Amiri Quran', var(--arabic);
 }
+
+
+
+/* ================================================================== */
+/* The safha as one picture: the printed page drawn once as an SVG.    */
+/* Nothing re-flows here, no line can slide under the frame and the    */
+/* phone's own pinch-zoom enlarges it as a printed page is enlarged.   */
+/* ================================================================== */
+.mushaf-page.is-sheet {
+  padding: 6px !important;
+  background: #fff !important;
+}
+/* The picture carries its own printed frame: the CSS ornaments are off, so a
+   border can never be drawn over a letter. */
+.mushaf-page.is-sheet::before,
+.mushaf-page.is-sheet::after {
+  display: none !important;
+}
+.mushaf-page.is-sheet .mushaf-sheet {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+}
+.mushaf-sheet svg,
+.mushaf-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  touch-action: pinch-zoom;
+}
+body[data-theme='dark'] .mushaf-page.is-sheet {
+  background: #15110f !important;
+}
+/* The print on dark paper: the same page, turned over like a photographic
+   negative, so the ayaat stay readable in the dark. */
+body[data-theme='dark'] .mushaf-svg {
+  filter: invert(0.92) hue-rotate(180deg);
+}
