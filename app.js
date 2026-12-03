@@ -146,29 +146,12 @@ const CHUNK = 25;
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const SIZE_MIN = 18;
 const SIZE_MAX = 44;
-// The printed safha has 15 lines. A− / A+ on the page give every lafz more room
-// by printing fewer lines (13, 11, 9) or less room by printing more (17, 19, 21).
 const LINES_DEFAULT = 15;
-const LINES_MIN = 9;
-const LINES_MAX = 21;
-const LINES_KEY = 'tc.mushafLines';
-
-/** The line count chosen for the safha, or the print's own 15. */
-function readMushafLines() {
-  try {
-    const value = Number(localStorage.getItem(LINES_KEY));
-    if (Number.isInteger(value) && value >= LINES_MIN && value <= LINES_MAX) return value;
-  } catch (error) {
-    /* private mode: the print's 15 lines */
-  }
-  return LINES_DEFAULT;
-}
 
 const state = {
   mode: 'surah', // surah | page | search
   mushaf: 'madani', // madani | indopak
   mushafFull: true, // the mushaf tab opens as one full page, like a printed mus'haf
-  mushafLines: readMushafLines(), // 15 as printed; A− / A+ change how many lines
   surah: 1,
   page: 1,
   indopakLens: null, // words per printed line of the IndoPak page, when known
@@ -1151,31 +1134,13 @@ function paintPlayingTime(ms) {
 
 // ------------------------------------------------------ the page's bottom bar
 
-// The bar goes away on its own, so the safha stays clean of buttons; a tap on
-// the page brings it back. A bar that stays on top of the ayaat all the time is
-// what made the printed page look like an app screen.
-const BAR_HIDE_MS = 4000;
-let barHideTimer = null;
+// The bar stays on the page: nothing hides it and nothing locks it, so a button
+// the person came for is always where it was left.
 
-/** Show the bar and hide it again after `delay` ms (never while a panel is open). */
-function armMushafBar(delay = BAR_HIDE_MS) {
+/** Make sure the bar is on the page (it is never hidden). */
+function armMushafBar() {
   const page = mushafScope();
-  if (!page) return;
-  page.classList.remove('is-bar-hidden');
-  if (barHideTimer) window.clearTimeout(barHideTimer);
-  barHideTimer = null;
-  // A panel is opened from the bar and sits over the page: the bar stays under
-  // it, so the panel can always be closed again.
-  if (state.mushafPanel) return;
-  // A running recording needs its Stop button on screen.
-  if (state.recording || state.busyId) return;
-  barHideTimer = window.setTimeout(() => {
-    barHideTimer = null;
-    if (state.mushafPanel) return;
-    if (state.recording || state.busyId) return;
-    const live = mushafScope();
-    if (live && !live.classList.contains('is-bar-hidden')) live.classList.add('is-bar-hidden');
-  }, Math.max(600, Number(delay) || BAR_HIDE_MS));
+  if (page) page.classList.remove('is-bar-hidden');
 }
 
 /** The aya the qari starts from: the one tapped, else the page's first aya. */
@@ -1252,9 +1217,9 @@ function mushafBar(page) {
     return item;
   };
 
-  // Boxes of one size: talash, qari and the safha number on the first row; the
-  // words' size and the page's own size on the second. Six even boxes, so no box
-  // is smaller than the one beside it.
+  // Four even boxes: talash, qari, the safha number and the page's own size.
+  // No size choosing for the letters: it never touched a letter but it could hide
+  // a line behind the frame, and the page must always be the printed one.
   button('search', t('mpage.search'));
   button('qari', t('mpage.qari'));
 
@@ -1266,24 +1231,6 @@ function mushafBar(page) {
   pageBtn.addEventListener('click', () => toggleMushafPanel(page, 'search'));
   bar.appendChild(pageBtn);
 
-  const wordsBtn = (id, label, delta, title) => {
-    const item = document.createElement('button');
-    item.type = 'button';
-    item.className = 'mpage-btn mpage-words';
-    item.dataset.words = id;
-    item.textContent = label;
-    item.title = title;
-    item.setAttribute('aria-label', title);
-    item.addEventListener('click', () => changeMushafLines(delta));
-    bar.appendChild(item);
-    return item;
-  };
-
-  // A− makes the words smaller (fewer, longer lines), A+ bigger (more lines):
-  // the fit gives every lafz the width of its line, so fewer lines mean smaller
-  // words and more lines mean bigger ones.
-  wordsBtn('smaller', 'A−', -2, t('mpage.wordsSmaller'));
-
   // The size of the safha itself, in words. The floating ✕ of the old page read
   // as "close" — a cross never says "make the page small".
   const sizeBtn = document.createElement('button');
@@ -1291,12 +1238,6 @@ function mushafBar(page) {
   sizeBtn.className = 'mpage-btn mpage-size';
   sizeBtn.addEventListener('click', () => toggleMushafFull(page));
   bar.appendChild(sizeBtn);
-
-  wordsBtn('bigger', 'A+', 2, t('mpage.wordsBigger'));
-
-  // Every tap on the bar counts as use: the bar then goes away by itself, a
-  // moment after the choice is made (a panel that opens keeps it on screen).
-  bar.addEventListener('click', () => armMushafBar(1400));
 
   paintMushafBar(bar);
   armMushafBar();
@@ -1317,28 +1258,6 @@ function paintMushafBar(bar) {
     size.textContent = label;
     size.title = label;
   }
-
-  // The words' size stops at the smallest and the largest page.
-  const smaller = bar.querySelector('[data-words="smaller"]');
-  const bigger = bar.querySelector('[data-words="bigger"]');
-  if (smaller) smaller.disabled = state.mushafLines >= LINES_MAX;
-  if (bigger) bigger.disabled = state.mushafLines <= LINES_MIN;
-}
-
-/** A− / A+: the same page in more or fewer lines, so the words grow or shrink. */
-function changeMushafLines(delta) {
-  const next = Math.max(LINES_MIN, Math.min(LINES_MAX, state.mushafLines + delta));
-  if (next === state.mushafLines) return;
-  state.mushafLines = next;
-  try {
-    localStorage.setItem(LINES_KEY, String(next));
-  } catch (error) {
-    /* private mode: the choice lasts this session */
-  }
-  // The remembered size was measured for the old line count.
-  state.mushafFit = null;
-  renderList();
-  refitMushafSoon();
 }
 
 function toggleMushafPanel(page, id) {
@@ -2016,11 +1935,13 @@ function pageMax() {
  */
 function linesForPage() {
   const words = state.verses.reduce((n, verse) => n + verse.words.length, 0);
-  if (state.mushafLines === LINES_DEFAULT) {
-    const printed = state.mushaf === 'madani' ? madaniPageLines(state.page) : state.indopakLens;
-    if (Array.isArray(printed) && printed.reduce((a, b) => a + b, 0) === words) return printed;
-  }
-  return evenLines(words, state.mushafLines);
+  const printed = state.mushaf === 'madani' ? madaniPageLines(state.page) : state.indopakLens;
+  // The printed line breaks are used when they account for exactly these words:
+  // every lafz then sits on the line the print has it on.
+  if (Array.isArray(printed) && printed.reduce((a, b) => a + b, 0) === words) return printed;
+  // A page never opened online has no printed lines: it is cut into the print's
+  // own fifteen even lines, never left as one flow of text.
+  return evenLines(words, LINES_DEFAULT);
 }
 
 async function showList() {
@@ -2783,7 +2704,6 @@ function fitMadaniLines(text) {
     remembered.mushaf === state.mushaf &&
     remembered.width === width &&
     remembered.full === full &&
-    remembered.lines === state.mushafLines &&
     remembered.size
   ) {
     text.style.fontSize = `${remembered.size}px`;
@@ -2813,12 +2733,15 @@ function fitMadaniLines(text) {
     text.style.fontSize = '40px';
     let natural = widest();
     if (natural > 0) {
-      size = (40 * (width - 2)) / natural;
+      // A few pixels inside the frame: a line and the aya circle after it must
+      // never touch the frame's edge (a word hidden by the edge is worse than a
+      // letter a fraction smaller).
+      size = (40 * (width - 8)) / natural;
       text.style.fontSize = `${Math.floor(size * 10) / 10}px`;
-      if (widest() > width - 1) {
+      if (widest() > width - 7) {
         natural = widest();
         if (natural > 0) {
-          size *= (width - 2) / natural;
+          size *= (width - 8) / natural;
           text.style.fontSize = `${Math.floor(size * 10) / 10}px`;
         }
       }
@@ -2879,7 +2802,7 @@ function spreadMushafLines(text) {
       if (!gaps) continue;
       range.selectNodeContents(line);
       const natural = range.getBoundingClientRect().width;
-      const extra = (line.clientWidth - natural - 0.5) / gaps;
+      const extra = (line.clientWidth - natural - 4) / gaps;
       // A sane range only: a wrong measurement (iOS before layout settles) must
       // not pull the words into each other or throw them off the page.
       plans.push([line, Number.isFinite(extra) ? Math.max(0, Math.min(extra, 48)) : 0]);
