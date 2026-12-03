@@ -624,7 +624,7 @@ function cacheElements() {
     'reading-meta',
     'tab-surah', 'tab-page', 'tab-search',
     'picker-surah', 'picker-page', 'picker-search',
-    'surah-select', 'mushaf-select', 'page-prev', 'page-next', 'page-number', 'page-total',
+    'surah-select', 'mushaf-select', 'mushaf-prints', 'page-prev', 'page-next', 'page-number', 'page-total',
     'search-input', 'search-go', 'search-results',
     'list-title', 'global-status', 'range-error', 'aya-list', 'qari-all',
     'list-footer', 'load-more', 'share-app', 'model-select', 'load-model',
@@ -1217,16 +1217,27 @@ function mushafBar(page) {
     return item;
   };
 
-  // Four even boxes: talash, qari, the safha number and the page's own size.
-  // No size choosing for the letters: it never touched a letter but it could hide
-  // a line behind the frame, and the page must always be the printed one.
+  // Five even boxes, shaped like the player bar of the other Quran apps:
+  // ▶ (the qari recites this safha), his name (opens his panel), talash, the
+  // safha number and the page's own size.
+  const playBtn = document.createElement('button');
+  playBtn.type = 'button';
+  playBtn.className = 'mpage-btn mpage-play';
+  playBtn.addEventListener('click', () => toggleQariPage(page));
+  bar.appendChild(playBtn);
+
+  const qariBtn = document.createElement('button');
+  qariBtn.type = 'button';
+  qariBtn.className = 'mpage-btn mpage-qari';
+  qariBtn.addEventListener('click', () => toggleMushafPanel(page, 'qari'));
+  bar.appendChild(qariBtn);
+
   button('search', t('mpage.search'));
-  button('qari', t('mpage.qari'));
 
   const pageBtn = document.createElement('button');
   pageBtn.type = 'button';
   pageBtn.className = 'mpage-btn mpage-num';
-  pageBtn.textContent = `${toArabicDigits(state.page)} / ${toArabicDigits(pageMax())}`;
+  pageBtn.textContent = toArabicDigits(state.page);
   pageBtn.title = t('page.label');
   pageBtn.addEventListener('click', () => toggleMushafPanel(page, 'search'));
   bar.appendChild(pageBtn);
@@ -1250,6 +1261,19 @@ function paintMushafBar(bar) {
   const qari = bar.querySelector('[data-panel="qari"]');
   if (search) search.classList.toggle('is-on', state.mushafPanel === 'search');
   if (qari) qari.classList.toggle('is-on', Boolean(qariQueue) || state.mushafPanel === 'qari');
+
+  // ▶ / ⏹ says what the qari is doing right now.
+  const play = bar.querySelector('.mpage-play');
+  if (play) {
+    const on = Boolean(qariQueue);
+    play.textContent = on ? '⏹' : '▶';
+    play.classList.toggle('is-on', on);
+    play.setAttribute('aria-label', on ? t('qari.stopAll') : t('qari.playAll'));
+  }
+
+  // The reciter's name sits in the bar; tapping it opens his panel.
+  const qariName = bar.querySelector('.mpage-qari');
+  if (qariName) qariName.textContent = `${qariShortName()} ▾`;
 
   // The size button says what the next tap does: small safha or full page.
   const size = bar.querySelector('.mpage-size');
@@ -1898,6 +1922,7 @@ function applyMode() {
   const isSearch = state.mode === 'search';
   els.pickerSurah.hidden = state.mode !== 'surah';
   els.pickerPage.hidden = !isPage;
+  if (isPage) paintMushafPrints();
   els.pickerSearch.hidden = !isSearch;
   els.tabSurah.classList.toggle('is-active', state.mode === 'surah');
   els.tabPage.classList.toggle('is-active', isPage);
@@ -1922,6 +1947,79 @@ function updatePageTotal() {
 
 function pageMax() {
   return state.mushaf === 'indopak' ? INDOPAK_PAGES : MADANI_PAGE_TOTAL;
+}
+
+/**
+ * The printed mushafs to choose from — two cards, the one in hand ticked, like
+ * the other Quran apps. No Quran text sits in a card: only the print's name and
+ * its number of safhe, so the text itself is never touched.
+ */
+function paintMushafPrints() {
+  const root = els.mushafPrints;
+  if (!root) return;
+  root.innerHTML = '';
+
+  const prints = [
+    ['madani', 'Mushaf Al Madina', 'Uthmani print · 604 safhe'],
+    ['indopak', 'IndoPak', 'Nastaleeq print · 610 safhe'],
+  ];
+
+  for (const [id, name, sub] of prints) {
+    const selected = state.mushaf === id;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `print-card${selected ? ' is-on' : ''}`;
+    card.dataset.mushaf = id;
+    card.setAttribute('aria-pressed', String(selected));
+
+    const thumb = document.createElement('span');
+    thumb.className = `print-thumb print-${id}`;
+
+    const tick = document.createElement('span');
+    tick.className = 'print-tick';
+    tick.textContent = '✓';
+    thumb.appendChild(tick);
+
+    const strong = document.createElement('strong');
+    strong.textContent = name;
+    const note = document.createElement('span');
+    note.className = 'print-sub';
+    note.textContent = sub;
+
+    card.append(thumb, strong, note);
+    card.addEventListener('click', () => {
+      if (state.mushaf === id) return;
+      state.mushaf = id;
+      if (els.mushafSelect) els.mushafSelect.value = id;
+      state.page = 1;
+      updatePageTotal();
+      paintMushafPrints();
+      showList();
+    });
+    root.appendChild(card);
+  }
+}
+
+/** The qari's short name for the bar (his first name), or "Qari". */
+function qariShortName() {
+  const id = currentQari();
+  const found = reciters().find((reciter) => reciter.id === id);
+  const name = found ? String(found.name || '') : '';
+  return name ? name.split(' ')[0] : t('mpage.qari');
+}
+
+/** ▶ in the bar: the qari recites this safha, or stops if he is already on. */
+function toggleQariPage(page) {
+  if (qariQueue) {
+    stopAyaAudio();
+    return;
+  }
+  const list = mushafQueue();
+  if (!list.length) {
+    toast(t('mpage.noQari'));
+    return;
+  }
+  startQueue(list);
 }
 
 /**
@@ -5148,9 +5246,11 @@ function wireEvents() {
     state.mushaf = els.mushafSelect.value === 'indopak' ? 'indopak' : 'madani';
     state.page = 1;
     updatePageTotal();
+    paintMushafPrints();
     showList();
   });
 
+  paintMushafPrints();
   els.pageNumber.addEventListener('change', () => {
     state.page = clamp(els.pageNumber.value, 1, pageMax());
     showList();
