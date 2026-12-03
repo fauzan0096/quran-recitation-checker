@@ -3723,7 +3723,18 @@ function autoLoadModel() {
     ready = '';
   }
   const known = MODELS.some((m) => m.id === ready);
-  const modelId = known ? ready : els.modelSelect.value || MODELS[0].id;
+  const wanted = els.modelSelect.value || '';
+  // The choice the person made always wins. Before any choice, a phone with enough
+  // cores and memory starts on the Base model — it is more accurate, and it loads
+  // at launch anyway — while a small phone starts on the Tiny one, which answers
+  // fast.
+  const modelId = known
+    ? ready
+    : wanted && wanted !== MODELS[0].id
+      ? wanted
+      : strongPhone()
+        ? 'bayyin-base'
+        : MODELS[0].id;
   els.modelSelect.value = modelId;
 
   if (!known && !canDownloadModel()) return;
@@ -3741,6 +3752,18 @@ function autoLoadModel() {
     window.setTimeout(() => window.requestIdleCallback(run, { timeout: 4000 }), delay);
   } else {
     window.setTimeout(run, delay);
+  }
+}
+
+/** Is this phone strong enough for the big (Base) model to be worth it? */
+function strongPhone() {
+  try {
+    const cores = Number(navigator.hardwareConcurrency) || 0;
+    const memory = Number(navigator.deviceMemory) || 0;
+    // An unknown value is treated as weak: the small model is always safe.
+    return cores >= 6 && memory >= 4;
+  } catch (error) {
+    return false;
   }
 }
 

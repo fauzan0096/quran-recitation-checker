@@ -332,15 +332,16 @@ export async function transcribe(instance, audioFloat32, options = {}) {
   const audio = normalizeLevel(trimSilence(audioFloat32 || new Float32Array(0)));
   const seconds = audio.length / TARGET_RATE;
 
-  // Fast mode is greedy (one beam): several times quicker than Whisper's default
-  // beam search and plenty for a short aya. Accurate mode keeps 5 beams.
+  // Fast mode is greedy (one beam): several times quicker than beam search and
+  // plenty for a short aya. Accurate mode uses three beams: on a phone this is
+  // close to five beams in accuracy, and about a third quicker.
   const args = {
     language: 'ar',
     task: 'transcribe',
     return_timestamps: false,
     temperature: 0,
     condition_on_previous_text: false,
-    num_beams: fast ? 1 : 5,
+    num_beams: fast ? 1 : 3,
     do_sample: false,
     max_new_tokens: Math.max(96, Math.min(448, Math.round(seconds * 8) + 64)),
   };
@@ -612,7 +613,14 @@ async function openMicStream() {
   const md = navigator.mediaDevices;
   try {
     return await md.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        // A quiet reciter (a whisper beside a sleeping child) is raised to a fair
+        // level. Without it the model heard nothing and marked ayaat as missing.
+        autoGainControl: true,
+      },
     });
   } catch (error) {
     // Some phones/WebViews reject the extra settings: retry with the plain request.
