@@ -68,6 +68,7 @@ import {
   play as playQari,
   toggle as toggleQari,
   isPlaying as isQariPlaying,
+  isPaused as isQariPaused,
   stop as stopQari,
 } from './qari.js';
 import { mountCard as mountReminderCard, start as startDailyReminder, state as reminderState } from './reminder.js';
@@ -943,7 +944,7 @@ function startQueue(list) {
   }
   if (!expanded.length) return;
 
-  const queue = { list: expanded, index: 0, times };
+  const queue = { list: expanded, index: 0, times, current: null, lastAt: Date.now() };
   qariQueue = queue;
   paintQariAll();
   renderMushafBar();
@@ -956,6 +957,9 @@ function startQueue(list) {
     }
     const [s, a] = queue.list[queue.index];
     queue.index += 1;
+    queue.current = [s, a];
+    queue.lastAt = Date.now();
+    queue.turning = true;
 
     // The reciter may already be on the next page: turn to it first, so the aya
     // is on screen before the sound starts. A page that cannot be turned (offline,
@@ -966,8 +970,10 @@ function startQueue(list) {
       /* the sound goes on, the page catches up later */
     }
     if (qariQueue !== queue) return;
+    queue.turning = false;
 
     paintPlaying(s, a);
+    queue.lastAt = Date.now();
     const started = playQari(s, a, {
       onEnd: next,
       onError: next,
@@ -986,6 +992,22 @@ function startQueue(list) {
     // No audio element on this phone: walk on instead of stopping silently.
     if (!started) window.setTimeout(next, 50);
   };
+
+  // The phone pauses a sound on its own (a call, the lock screen, a low battery,
+  // a memory squeeze). The recitation must go on by itself instead of ending in
+  // the middle of a surah: if nothing plays and nothing was paused on purpose,
+  // the next aya starts again.
+  const watchdog = window.setInterval(() => {
+    if (qariQueue !== queue) {
+      window.clearInterval(watchdog);
+      return;
+    }
+    if (isQariPaused()) return;
+    if (queue.turning) return;
+    if (queue.current && isQariPlaying(queue.current[0], queue.current[1])) return;
+    if (Date.now() - queue.lastAt < 6000) return;
+    next();
+  }, 3000);
 
   next();
 }
@@ -2008,13 +2030,22 @@ function qariShortName() {
   return name ? name.split(' ')[0] : t('mpage.qari');
 }
 
-/** ▶ in the bar: the qari recites this safha, or stops if he is already on. */
+/** ▶ in the bar: the qari recites on to the end of the surah, page after page. */
 function toggleQariPage(page) {
   if (qariQueue) {
     stopAyaAudio();
     return;
   }
-  const list = mushafQueue();
+  const start = mushafStartAya();
+  if (!start) {
+    toast(t('mpage.noQari'));
+    return;
+  }
+  // From this safha to the end of the surah, not just this one page: the
+  // recitation must not stop at the page's edge.
+  const list = [];
+  const total = Math.max(start.aya, ayaCount(start.surah));
+  for (let aya = start.aya; aya <= total; aya += 1) list.push([start.surah, aya]);
   if (!list.length) {
     toast(t('mpage.noQari'));
     return;
