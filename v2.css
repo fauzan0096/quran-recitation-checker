@@ -2440,7 +2440,10 @@ body[data-theme='dark'] #view-reader .mushaf-page.mf-indopak {
   background: #ffffff !important;
   color: #000;
   position: relative;
-  padding-inline: 24px !important;
+  padding-inline: 26px !important;
+  /* The inner printed line sits 20px from the edge: the ayaat keep 24px, so no
+     lafz and no aya number ever goes into the frame's line. */
+  padding-block: 24px !important;
 }
 body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page.mf-madani,
 body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page.mf-indopak {
@@ -2476,6 +2479,22 @@ body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page.mf-indopak {
   border: 2px solid var(--mf-inner);
   border-radius: 2px;
   pointer-events: none;
+}
+
+/* The printed frame is a drawing UNDER the ayaat. It used to be painted after the
+   text, so its inner line covered the first and the last letters of a line — the
+   text looked as if it went into the border. The ornament is behind, and the
+   text and both bars stay above it, whatever the line reaches. */
+.mushaf-page.mf-madani::before,
+.mushaf-page.mf-indopak::before,
+.mushaf-page.mf-madani::after,
+.mushaf-page.mf-indopak::after {
+  z-index: 0;
+}
+.mushaf-page.mf-madani > *,
+.mushaf-page.mf-indopak > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* header strip: juz | page no. | surah, black on paper */
