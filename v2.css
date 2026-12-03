@@ -2041,6 +2041,98 @@ body[data-theme='dark'] .page-text .w.is-missing { color: #f0a6b8; }
   }
 }
 
+/* The four Premium tools (Hifz plan, Hifz Test, Murajaa, Report) in the app's
+   own colours. Four labels on one phone line left every box too narrow — the
+   label spilled outside its box and the strip looked pasted on from another
+   app. Now each tab is icon-over-label, wraps inside its box, and the selected
+   one wears the maroon/gold of the rest of the app. */
+#premium-tabs {
+  display: grid;
+  gap: 12px;
+}
+
+.premium-tools-head {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--green-dark);
+}
+
+#premium-tabs .tabs.cols-4 {
+  gap: 6px;
+  padding: 6px;
+  margin-bottom: 0;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, rgba(176, 122, 60, 0.18), rgba(107, 34, 51, 0.08));
+}
+
+#premium-tabs .tabs.cols-4 .tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--card);
+  color: var(--green-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+  box-shadow: none;
+}
+
+#premium-tabs .tabs.cols-4 .tab span {
+  display: block;
+  max-width: 100%;
+}
+
+#premium-tabs .tabs.cols-4 .tab-ic {
+  width: 20px;
+  height: 20px;
+  opacity: 0.85;
+}
+
+#premium-tabs .tabs.cols-4 .tab.is-active {
+  color: #fff6eb;
+  border-color: rgba(240, 193, 147, 0.65);
+  background: linear-gradient(160deg, #6b2233, #4a1622);
+  box-shadow: 0 6px 16px rgba(74, 22, 34, 0.26);
+}
+
+#premium-tabs .tabs.cols-4 .tab.is-active .tab-ic {
+  opacity: 1;
+}
+
+#premium-tabs .tabs.cols-4 .tab.is-active .tab-ic .ai-accent {
+  stroke: #f0c193;
+}
+
+body[data-theme='dark'] #premium-tabs .tabs.cols-4 .tab.is-active {
+  background: linear-gradient(160deg, #8f3b4d, #4a1622);
+  color: #fff6eb;
+}
+
+@media (max-width: 380px) {
+  #premium-tabs .tabs.cols-4 .tab {
+    min-height: 60px;
+    padding: 7px 2px;
+    font-size: 10.5px;
+  }
+
+  #premium-tabs .tabs.cols-4 .tab-ic {
+    width: 18px;
+    height: 18px;
+  }
+}
+
 /* The home screen opens on Roz ki Naiki now — keep the read calm. */
 #view-home .home-hero {
   margin-bottom: 10px;

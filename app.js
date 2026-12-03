@@ -3969,11 +3969,16 @@ function setPremiumTab(tab) {
   if (typeof moreViews[mounted]?.refresh === 'function') moreViews[mounted].refresh();
 }
 
-/** Premium in one screen: plans when free, the four tools once it is paid. */
-function paintPremiumTabs() {
+/**
+ * Premium in one screen: plans when free, the four tools once it is paid.
+ * `tab` opens a named tool — when a card, a reminder or the home list asked for
+ * "Murajaa", say — and without one the tab last used stays.
+ */
+function paintPremiumTabs(tab) {
   const on = isPremium();
   if (els.premiumTabs) els.premiumTabs.hidden = !on;
   if (els.premiumChart) els.premiumChart.hidden = on;
+  if (tab && PREMIUM_TABS[tab]) premiumTab = tab;
   if (on) setPremiumTab(premiumTab);
 }
 
@@ -4162,14 +4167,15 @@ function setView(view, tab) {
 
   // The Hifz plan, the Hifz Test, Murajaa and the report all live in one
   // Premium screen now; every way in (a card, a reminder, the home list) comes
-  // through here.
+  // through here. The view names are not the tab keys, so they are mapped:
+  // "hifz" opens the plan tab and "hztest" the test tab (PREMIUM_TABS).
   if (name === 'hifz' || name === 'hztest' || name === 'murajaa' || name === 'report') {
     if (!isPremium()) {
       toast(t('premium.locked'));
       name = 'premium';
       tabName = undefined;
     } else {
-      tabName = name;
+      tabName = { hifz: 'plan', hztest: 'test' }[name] || name;
       name = 'premium';
     }
   }
@@ -4235,7 +4241,7 @@ function setView(view, tab) {
   }
   if (name === 'premium') {
     renderPremium();
-    paintPremiumTabs();
+    paintPremiumTabs(tabName);
     loadQuranInBackground();
   }
   if (name === 'reader') refitMushafSoon();
@@ -4822,31 +4828,35 @@ function renderPremium() {
     root.appendChild(giftInfo(gift));
   }
 
-  const features = document.createElement('div');
-  features.className = 'premium-features';
+  // The Free/Premium boxes are the sales page: once it is paid they only push
+  // the four tools down, so a member goes straight to them.
+  if (s.phase !== 'paid') {
+    const features = document.createElement('div');
+    features.className = 'premium-features';
 
-  const freeBox = document.createElement('div');
-  freeBox.className = 'premium-feature';
-  const freeTitle = document.createElement('h4');
-  freeTitle.textContent = t('premium.freeHeading');
-  const freeList = document.createElement('ul');
-  for (const key of ['premium.free1', 'premium.free2', 'premium.free3']) {
-    freeList.appendChild(premiumLine(t(key)));
+    const freeBox = document.createElement('div');
+    freeBox.className = 'premium-feature';
+    const freeTitle = document.createElement('h4');
+    freeTitle.textContent = t('premium.freeHeading');
+    const freeList = document.createElement('ul');
+    for (const key of ['premium.free1', 'premium.free2', 'premium.free3']) {
+      freeList.appendChild(premiumLine(t(key)));
+    }
+    freeBox.append(freeTitle, freeList);
+
+    const proBox = document.createElement('div');
+    proBox.className = 'premium-feature is-pro';
+    const proTitle = document.createElement('h4');
+    proTitle.textContent = t('premium.proHeading');
+    const proList = document.createElement('ul');
+    for (const key of ['premium.pro1', 'premium.pro2', 'premium.pro3', 'premium.pro4', 'premium.pro5']) {
+      proList.appendChild(premiumLine(t(key)));
+    }
+    proBox.append(proTitle, proList);
+
+    features.append(freeBox, proBox);
+    root.appendChild(features);
   }
-  freeBox.append(freeTitle, freeList);
-
-  const proBox = document.createElement('div');
-  proBox.className = 'premium-feature is-pro';
-  const proTitle = document.createElement('h4');
-  proTitle.textContent = t('premium.proHeading');
-  const proList = document.createElement('ul');
-  for (const key of ['premium.pro1', 'premium.pro2', 'premium.pro3', 'premium.pro4', 'premium.pro5']) {
-    proList.appendChild(premiumLine(t(key)));
-  }
-  proBox.append(proTitle, proList);
-
-  features.append(freeBox, proBox);
-  root.appendChild(features);
 
   if (DEMO_UI) {
     const demo = document.createElement('p');
