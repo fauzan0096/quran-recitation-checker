@@ -1214,6 +1214,11 @@ body[data-theme='dark'] {
 .hz-w.is-close { background: var(--close-bg); color: var(--close-ink); }
 .hz-w.is-bad { background: var(--bad-bg); color: var(--bad-ink); }
 .hz-w.is-hinted { background: var(--close-bg); }
+/* Musalsal: the whole passage on one page — the words wrap like a safha and
+   each aya keeps its own number circle. */
+.hz-passage .hz-passage-text { line-height: 2.1; word-spacing: .08em; }
+.hz-seg { display: inline; }
+.hz-passage .hz-mic { width: 100%; }
 .hz-status { padding: 10px 12px; border-radius: 12px; font-size: 13.5px; background: rgba(176,122,60,.14); border: 1px dashed rgba(176,122,60,.55); }
 .hz-status.is-error { background: var(--bad-bg); color: var(--bad-ink); border-color: var(--bad-ink); }
 .hz-status.is-warn { background: var(--close-bg); color: var(--close-ink); }

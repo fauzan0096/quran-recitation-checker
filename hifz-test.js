@@ -497,6 +497,42 @@ export function mountHifzTest(root, deps) {
     r2.appendChild(l2);
     how.appendChild(r2);
 
+    // Musalsal: the whole passage in one recording, like a hafiz is heard in a
+    // sitting — words turn green/gold/red as they are recited. Only with a mic.
+    if (cfg.kind === 'surah') {
+      const rw = h('div', 'pl-row');
+      const lw = h('label', 'pl-check');
+      const cw = h('input');
+      cw.type = 'checkbox';
+      cw.checked = Boolean(cfg.whole);
+      cw.addEventListener('change', () => {
+        cfg.whole = cw.checked;
+        if (cfg.whole) cfg.mic = true;
+        save(db);
+        renderSetup();
+      });
+      lw.append(
+        cw,
+        document.createTextNode(
+          ' ' +
+            L(
+              'Musalsal — poori surah ek hi recording me',
+              'مسلسل — پوری سورت ایک ہی ریکارڈنگ میں',
+              'Continuous — the whole passage in one recording'
+            )
+        )
+      );
+      rw.appendChild(lw);
+      how.appendChild(rw);
+      how.appendChild(
+        h('p', 'hint', L(
+          'Musalsal me andaaz apne aap: poora hissa padhein, phir lafz green/gold/red ho jate hain aur natija neeche aata hai.',
+          'مسلسل میں انداز خود بخود: پورا حصہ پڑھیں، پھر الفاظ سبز/سنہری/سرخ ہو جاتے ہیں۔',
+          'Continuous needs no pattern: recite the whole passage, then the words turn green/gold/red and the result comes below.'
+        ))
+      );
+    }
+
     const sup = micSupport();
     const micOk = sup.secure && sup.hasApi;
     const r3 = h('div', 'pl-row');
@@ -542,6 +578,17 @@ export function mountHifzTest(root, deps) {
   // ------------------------------------------------------------ session
   function startSession() {
     stop();
+    // Musalsal: the whole passage of one surah, checked in one recording.
+    if (db.cfg.whole && db.cfg.kind === 'surah') {
+      const q = makePassageQuestion();
+      if (!q) {
+        renderSetup();
+        return;
+      }
+      session = { whole: true, q, done: [], retried: new Set() };
+      renderPassage();
+      return;
+    }
     const queue = buildQueue(db.cfg, db.cards);
     if (!queue.length) {
       renderNothingDue();
@@ -886,6 +933,329 @@ export function mountHifzTest(root, deps) {
     q.assisted = true;
     q.attempted = true; // the next-aya placeholder turns into word slots
     renderQuestion();
+  }
+
+  // ------------------------------------------- continuous (musalsal) check
+  // The whole passage in one recording: the ayaat are on screen in order, and
+  // after the check every word is green (right), gold (close) or red (wrong or
+  // missed), with the ayaat that need work listed below — like being heard in a
+  // sitting, not one aya at a time.
+  let passageStatus = null;
+
+  function setPassageStatus(text, kind) {
+    if (!passageStatus) return;
+    passageStatus.textContent = text || '';
+    passageStatus.className = `hz-status${kind ? ` is-${kind}` : ''}`;
+    passageStatus.hidden = !text;
+  }
+
+  /** The whole selected range of the surah as one question. */
+  function makePassageQuestion() {
+    const cfg = db.cfg;
+    const n = ayaCount(cfg.surah);
+    const from = clamp(Math.min(cfg.from, cfg.to), 1, n);
+    const to = clamp(Math.max(cfg.from, cfg.to), from, n);
+    const ayas = [];
+    for (let a = from; a <= to; a += 1) {
+      const verse = getVerses(cfg.surah, a, a)[0];
+      if (verse) ayas.push({ a, verse });
+    }
+    if (!ayas.length) return null;
+    return {
+      whole: true,
+      s: cfg.surah,
+      from,
+      to,
+      ayas,
+      heard: '',
+      results: new Map(),
+      checked: false,
+      score: 0,
+      passed: 0,
+    };
+  }
+
+  function renderPassage() {
+    stop();
+    const q = session && session.q;
+    if (!q) {
+      renderSetup();
+      return;
+    }
+    root.innerHTML = '';
+    root.className = 'planner hz hz-passage';
+
+    const head = h('div', 'pl-card pl-top');
+    head.append(
+      h('h3', '', `${surahName(q.s)} • ${q.from}–${q.to}`),
+      h(
+        'p',
+        'hint',
+        L(
+          'Poora hissa ek hi baar me padhein: jo lafz sahi hai woh green, qareeb wala gold, jo chhoot gaya ya ghalat hai woh laal — natija aakhir me.',
+          'پورا حصہ ایک ہی بار میں پڑھیں: صحیح لفظ سبز، قریب والا سنہری، چھوٹا یا غلط لال — نتیجہ آخر میں۔',
+          'Recite the whole passage in one go: a right word turns green, a close one gold, a missed or wrong one red — the result comes after.'
+        )
+      )
+    );
+    root.appendChild(head);
+
+    const card = h('div', 'pl-card');
+    card.appendChild(
+      h('div', 'hz-label', `${surahName(q.s)} • ${L('Aya', 'آیت', 'Aya')} ${q.from}–${q.to}`)
+    );
+
+    const box = h('div', 'hz-aya aya-text hz-passage-text');
+    box.setAttribute('lang', 'ar');
+    box.setAttribute('dir', 'rtl');
+    for (const entry of q.ayas) {
+      const seg = h('span', 'hz-seg');
+      seg.dataset.aya = String(entry.a);
+      const results = q.results.get(entry.a) || null;
+      entry.verse.words.forEach((word, i) => {
+        if (i > 0) seg.appendChild(document.createTextNode(' '));
+        const span = h('span', 'hz-w');
+        span.textContent = word;
+        const result = results ? results[i] : null;
+        if (result) {
+          if (result.status === WORD_STATUS.CORRECT) span.classList.add('is-ok');
+          else if (result.status === WORD_STATUS.CLOSE) span.classList.add('is-close');
+          else span.classList.add('is-bad');
+        } else if (q.checked) {
+          // Not heard at all: red, never silently left out.
+          span.classList.add('is-bad');
+        }
+        seg.appendChild(span);
+      });
+      seg.appendChild(document.createTextNode(ayaMarker(entry.a)));
+      box.append(seg, document.createTextNode(' '));
+    }
+    card.appendChild(box);
+
+    passageStatus = h('p', 'hz-status');
+    passageStatus.hidden = true;
+    card.appendChild(passageStatus);
+
+    const actions = h('div', 'pl-actions');
+    if (!q.checked) {
+      const mic = button(
+        L('🎙 Poori surah bolein', '🎙 پوری سورت بولیں', '🎙 Recite the whole passage'),
+        'btn primary wide hz-mic',
+        () => togglePassageRecord(q, mic)
+      );
+      mic.id = 'hz-passage-mic';
+      actions.appendChild(mic);
+    } else {
+      actions.append(
+        button(L('▶ Dobara bolein', '▶ دوبارہ بولیں', '▶ Recite again'), 'btn primary', () => {
+          session.q = makePassageQuestion();
+          renderPassage();
+        }),
+        button(L('◀ Setup', '◀ سیٹ اپ', '◀ Setup'), 'btn ghost', renderSetup)
+      );
+    }
+    card.appendChild(actions);
+    root.appendChild(card);
+
+    if (q.checked) root.appendChild(passageResult(q));
+  }
+
+  async function togglePassageRecord(q, micBtn) {
+    if (busy) return;
+    if (rec) {
+      await stopAndCheckPassage(q, micBtn);
+      return;
+    }
+    try {
+      micBtn.disabled = true;
+      setPassageStatus(L('Mic khul raha hai…', 'مائیک کھل رہا ہے…', 'Opening the microphone…'));
+      // A whole passage needs the time it takes: about twenty seconds an aya.
+      rec = await startRecording({ maxSeconds: Math.min(600, 60 + q.ayas.length * 20) });
+    } catch (error) {
+      rec = null;
+      micBtn.disabled = false;
+      setPassageStatus(error.message, 'error');
+      return;
+    }
+    micBtn.disabled = false;
+    const started = Date.now();
+    micBtn.classList.add('is-rec');
+    micBtn.textContent = `${L('⏹ Stop', '⏹ اسٹاپ', '⏹ Stop')} · 0:00`;
+    setPassageStatus(
+      L('Sun raha hoon… poora hissa padh kar Stop dabaein.', 'سن رہا ہوں… پورا حصہ پڑھ کر اسٹاپ دبائیں۔', 'Listening… press Stop when you finish.')
+    );
+    recTimer = window.setInterval(() => {
+      if (!rec) return;
+      const sec = Math.floor((Date.now() - started) / 1000);
+      micBtn.textContent = `${L('⏹ Stop', '⏹ اسٹاپ', '⏹ Stop')} · ${Math.floor(sec / 60)}:${pad(sec % 60)}`;
+      if (typeof rec.getState === 'function' && rec.getState() === 'inactive') {
+        stopAndCheckPassage(q, micBtn);
+      }
+    }, 300);
+  }
+
+  async function stopAndCheckPassage(q, micBtn) {
+    const recorder = rec;
+    if (!recorder || busy) return;
+    busy = true;
+    if (recTimer) {
+      window.clearInterval(recTimer);
+      recTimer = null;
+    }
+    rec = null;
+    micBtn.disabled = true;
+    micBtn.classList.remove('is-rec');
+    micBtn.textContent = L('⏳ Check ho raha hai…', '⏳ چیک ہو رہا ہے…', '⏳ Checking…');
+    try {
+      setPassageStatus(L('Audio tayyar ho rahi hai…', 'آڈیو تیار ہو رہی ہے…', 'Preparing audio…'));
+      const blob = await recorder.stop();
+      if (!blob || !blob.size) {
+        throw new Error(L('Kuch record nahi hua — dobara koshish karein.', 'کچھ ریکارڈ نہیں ہوا — دوبارہ کوشش کریں۔', 'Nothing was recorded — try again.'));
+      }
+      const audio = await decodeToMono16k(blob);
+      if (audio.length < 6400) {
+        throw new Error(L('Awaaz bohot chhoti thi — dobara bolein.', 'آواز بہت چھوٹی تھی — دوبارہ بولیں۔', 'Too short — please recite again.'));
+      }
+      if (peakOf(audio) < 0.003) {
+        throw new Error(L('Awaaz sunayi nahi di — mic ke qareeb bolein.', 'آواز سنائی نہیں دی — مائیک کے قریب بولیں۔', 'No sound heard — speak closer to the mic.'));
+      }
+
+      setPassageStatus(L('Model load ho raha hai (pehli dafa bada download ho sakta hai)…', 'ماڈل لوڈ ہو رہا ہے (پہلی بار بڑا ڈاؤنلوڈ ہو سکتا ہے)…', 'Loading the model (the first time can be a big download)…'));
+      const model = await deps.ensureModel();
+      if (!model) {
+        throw new Error(L('Model load nahi hua. Settings me model check karein.', 'ماڈل لوڈ نہیں ہوا۔ سیٹنگز میں چیک کریں۔', 'The model did not load. Check Settings.'));
+      }
+
+      setPassageStatus(L('Sun kar samajh raha hoon…', 'سن کر سمجھ رہا ہوں…', 'Transcribing…'));
+      const prompt = q.ayas.map((entry) => entry.verse.ayaText || entry.verse.text).join(' ');
+      const text = await transcribe(model, audio, { prompt });
+      if (!text) {
+        throw new Error(L('Kuch sunai nahi diya — dobara bolein.', 'کچھ سنائی نہیں دیا — دوبارہ بولیں۔', 'Nothing was heard — recite again.'));
+      }
+
+      evaluatePassage(q, text);
+      busy = false;
+      renderPassage();
+    } catch (error) {
+      busy = false;
+      micBtn.disabled = false;
+      micBtn.textContent = L('🎙 Dobara bolein', '🎙 دوبارہ بولیں', '🎙 Try again');
+      setPassageStatus(error.message, 'error');
+    }
+  }
+
+  /** Align the whole heard text to every word of the passage, aya by aya. */
+  function evaluatePassage(q, text) {
+    const heard = text
+      .split(/\s+/)
+      .map((word) => word.trim())
+      .filter((word) => normalizeArabic(word).length > 0);
+    q.heard = heard.join(' ');
+
+    const expected = [];
+    const spans = [];
+    for (const entry of q.ayas) {
+      (entry.verse.prefixWords || []).forEach((word) => expected.push({ word, optional: true }));
+      const from = expected.length;
+      entry.verse.words.forEach((word) => expected.push({ word, optional: false }));
+      spans.push({ a: entry.a, from, to: expected.length, verse: entry.verse });
+    }
+
+    const alignment = alignWords(expected, heard);
+    q.results = new Map();
+    let passed = 0;
+
+    for (const span of spans) {
+      const results = alignment.results.slice(span.from, span.to);
+      q.results.set(span.a, results);
+      const n = Math.max(1, results.length);
+      const bad = results.filter(
+        (r) => r.status === WORD_STATUS.WRONG || r.status === WORD_STATUS.MISSING
+      ).length;
+      const matched = results.filter(
+        (r) => r.status === WORD_STATUS.CORRECT || r.status === WORD_STATUS.CLOSE
+      ).length;
+      const allowed = db.cfg.strict ? 0 : Math.floor(n / 8);
+      const ok = bad <= allowed && matched >= Math.ceil(n * 0.6);
+      if (ok) passed += 1;
+      finishAya(q.s, span.a, ok, false);
+    }
+
+    q.checked = true;
+    q.passed = passed;
+    q.score = Math.round((passed / Math.max(1, q.ayas.length)) * 100);
+    save(db);
+    window.dispatchEvent(new CustomEvent('bayyin:planner'));
+  }
+
+  /** One aya of a continuous check: its Leitner box and the day's log. */
+  function finishAya(s, a, passed, assisted) {
+    const key = keyOf(s, a);
+    const old = db.cards[key] || { b: 0, ok: 0, no: 0 };
+    const today = dayKey();
+    let box;
+    if (passed && !assisted) box = clamp(old.b + 1, 1, MAX_BOX);
+    else if (passed) box = clamp(old.b || 1, 1, MAX_BOX);
+    else box = 1;
+    let wait = INTERVALS[box];
+    if (!passed || assisted) wait = Math.min(wait, 1);
+    db.cards[key] = {
+      b: box,
+      d: addDays(today, wait),
+      ok: old.ok + (passed ? 1 : 0),
+      no: old.no + (passed ? 0 : 1),
+      l: today,
+    };
+    const day = db.log[today] || { n: 0, ok: 0 };
+    day.n += 1;
+    if (passed && !assisted) day.ok += 1;
+    db.log[today] = day;
+    if (session && Array.isArray(session.done)) {
+      session.done.push({ s, a, passed, assisted: Boolean(assisted), mode: 'whole' });
+    }
+  }
+
+  /** The result of the whole passage: the ayaat whose words went red. */
+  function passageResult(q) {
+    const card = h('div', 'pl-card pl-top');
+    card.append(
+      h(
+        'h3',
+        '',
+        L(
+          `Natija: ${q.passed} / ${q.ayas.length} ayaat sahi`,
+          `نتیجہ: ${q.passed} / ${q.ayas.length} آیات صحیح`,
+          `Result: ${q.passed} of ${q.ayas.length} ayaat right`
+        )
+      ),
+      h(
+        'p',
+        'hint',
+        L(
+          `${q.score}% — laal lafz chhoot gaya ya ghalat hai, sonahri qareeb tha.`,
+          `${q.score}% — لال لفظ چھوٹا یا غلط، سنہری قریب تھا۔`,
+          `${q.score}% — a red word was missed or wrong, gold was close.`
+        )
+      )
+    );
+
+    const weak = q.ayas.filter((entry) => {
+      const results = q.results.get(entry.a) || [];
+      return results.some(
+        (r) => r.status === WORD_STATUS.WRONG || r.status === WORD_STATUS.MISSING
+      );
+    });
+    if (weak.length) {
+      card.appendChild(h('h4', '', L('Dobara dekhne wali ayaat', 'دوبارہ دیکھنے والی آیات', 'Ayaat to review')));
+      const list = h('div', 'hz-miss');
+      for (const entry of weak) {
+        list.appendChild(
+          button(`${surahName(q.s)} • ${entry.a}`, 'dua-chip', () => openAt(q.s, entry.a))
+        );
+      }
+      card.appendChild(list);
+    }
+    return card;
   }
 
   // ------------------------------------------------------------ recording
