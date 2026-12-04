@@ -2421,10 +2421,12 @@ function selectAya(page, key) {
 }
 
 
-/** The safha as one picture (an SVG), with the bar and its panel under it. */
+/**
+ * The safha as one picture (an SVG), with the bar and its panel under it.
+ * Returns false when the picture could not be made: the caller then draws the
+ * page as text, so the mushaf is never blank.
+ */
 function renderMushafSheet(page) {
-  page.classList.add('is-sheet');
-
   const sheet = document.createElement('div');
   sheet.className = 'mushaf-sheet';
   sheet.dir = 'rtl';
@@ -2436,10 +2438,11 @@ function renderMushafSheet(page) {
       lens: state.mushafLens,
     });
   } catch (error) {
-    // An empty picture must never leave a blank screen: the bar stays, and the
-    // page can be opened again.
-    sheet.textContent = '';
+    return false;
   }
+  if (!sheet.querySelector('svg')) return false;
+
+  page.classList.add('is-sheet');
   page.appendChild(sheet);
 
   page.appendChild(mushafBar(page));
@@ -2457,6 +2460,7 @@ function renderMushafSheet(page) {
   els.ayaList.appendChild(page);
   armMushafBar();
   attachPageSwipe(page);
+  return true;
 }
 
 function renderMushafPage() {
@@ -2477,11 +2481,9 @@ function renderMushafPage() {
 
   // The mushaf tab is a PICTURE of the printed safha: one SVG drawn at the
   // print's own width, so no line re-flows, nothing slides under the frame and
-  // the phone's pinch-zoom enlarges it like a printed page.
-  if (state.mushafImage !== false) {
-    renderMushafSheet(page);
-    return;
-  }
+  // the phone's pinch-zoom enlarges it like a printed page. If the picture
+  // cannot be made, the page is drawn as text — never left blank.
+  if (state.mushafImage !== false && renderMushafSheet(page)) return;
 
   const asLines = renderMadaniLines(text, page, state.mushafLens);
   if (!asLines) {

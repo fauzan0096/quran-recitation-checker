@@ -108,7 +108,7 @@ export function pageSvg(page) {
   const parts = [];
 
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="mushaf-svg" role="img" aria-label="Safha ${number}">`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" class="mushaf-svg" role="img" aria-label="Safha ${number}">`
   );
   // paper first
   parts.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);

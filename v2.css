@@ -3162,8 +3162,20 @@ select.mpage-in {
 /* phone's own pinch-zoom enlarges it as a printed page is enlarged.   */
 /* ================================================================== */
 .mushaf-page.is-sheet {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
   padding: 6px !important;
   background: #fff !important;
+}
+/* In the full-screen page too: the fixed height and the clipping of the page
+   are what left the picture blank. The picture keeps its own height and the
+   page scrolls if the phone's screen is shorter than the printed safha. */
+body[data-mode='page'].is-mushaf-full #view-reader .mushaf-page.is-sheet {
+  height: auto !important;
+  max-height: none !important;
+  overflow: auto !important;
+  padding: 6px !important;
 }
 /* The picture carries its own printed frame: the CSS ornaments are off, so a
    border can never be drawn over a letter. */
@@ -3172,19 +3184,15 @@ select.mpage-in {
   display: none !important;
 }
 .mushaf-page.is-sheet .mushaf-sheet {
-  flex: 1 1 auto;
+  display: block;
+  padding: 0;
   min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
 }
 .mushaf-sheet svg,
 .mushaf-svg {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 100%;
   touch-action: pinch-zoom;
 }
 body[data-theme='dark'] .mushaf-page.is-sheet {
