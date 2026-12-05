@@ -169,6 +169,10 @@ export function urlFor(surah, aya) {
 let element = null;
 let playing = null; // { surah, aya }
 let paused = false;
+// The browser refused the sound (a locked screen, the tab in the background):
+// the aya is kept ready and started again on the next tap, so the surah never
+// ends in the middle.
+let blocked = false;
 let hooks = { onEnd: null, onError: null, onNext: null, onPrev: null, onTime: null };
 
 function audio() {
@@ -260,6 +264,11 @@ export function isPaused() {
   return Boolean(el && playing && el.paused && !el.ended);
 }
 
+/** Did the browser refuse the last start (a locked screen, a background tab)? */
+export function isBlocked() {
+  return blocked;
+}
+
 /** Stop the sound and forget the aya. */
 export function stop() {
   const el = audio();
@@ -298,6 +307,7 @@ export function resume() {
   const el = audio();
   if (!el || !playing) return false;
   paused = false;
+  blocked = false;
   const started = el.play();
   if (started && typeof started.catch === 'function') started.catch(() => {});
   paintSession(playing.surah, playing.aya, 'playing');
@@ -376,10 +386,14 @@ export function play(surah, aya, options = {}) {
     const started = el.play();
     if (started && typeof started.catch === 'function') {
       started.catch((error) => {
-        // The browser refused the sound (no tap yet): stop instead of running
-        // through the rest of the surah in a tight loop.
+        // The browser refused the sound: the screen was locked or the tab was in
+        // the background. Stopping here is what ended a surah in the middle.
+        // Keep the aya ready and start it again on the next tap, or when the
+        // page comes back to the screen.
         if (error && error.name === 'NotAllowedError') {
-          stop();
+          blocked = true;
+          paintSession(surah, aya, 'paused');
+          if (hooks.onBlocked) hooks.onBlocked();
           return;
         }
         attempt();

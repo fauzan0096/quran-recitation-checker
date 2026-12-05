@@ -69,6 +69,8 @@ import {
   toggle as toggleQari,
   isPlaying as isQariPlaying,
   isPaused as isQariPaused,
+  isBlocked as isQariBlocked,
+  resume as resumeQari,
   stop as stopQari,
 } from './qari.js';
 import { mountCard as mountReminderCard, start as startDailyReminder, state as reminderState } from './reminder.js';
@@ -1000,6 +1002,12 @@ function startQueue(list) {
   const watchdog = window.setInterval(() => {
     if (qariQueue !== queue) {
       window.clearInterval(watchdog);
+      return;
+    }
+    // The browser refused the next aya (the screen was locked): start it again
+    // as soon as the page is back, never end the surah here.
+    if (isQariBlocked()) {
+      if (document.visibilityState === 'visible') resumeQari();
       return;
     }
     if (isQariPaused()) return;
@@ -5468,6 +5476,16 @@ function wireEvents() {
   }
   if (els.openPremium) els.openPremium.addEventListener('click', () => setView('premium'));
   window.addEventListener('bayyin:paywall', () => setView('premium'));
+
+  // A qari the browser refused (a locked screen, the tab in the background)
+  // starts again on the next tap, or when the page comes back to the screen:
+  // the surah then goes on from the aya it stopped at, never from its start.
+  document.addEventListener('pointerdown', () => {
+    if (isQariBlocked()) resumeQari();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && isQariBlocked()) resumeQari();
+  });
   document.querySelectorAll('.bn-item').forEach((item) => {
     item.addEventListener('click', () => setView(item.dataset.nav));
   });
